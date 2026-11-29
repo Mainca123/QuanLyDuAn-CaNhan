@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Building2,
+  Camera,
   Folder,
   LayoutGrid,
   LogOut,
@@ -12,9 +13,17 @@ import {
   Users,
   Calendar,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, uploadFile } from '../lib/api';
 import { AuthUser, ContractorSummary, ExpenseCategory, Worker } from '../types';
-import { dateText, projectStatus, todayVN, workerInitials } from '../lib/format';
+import {
+  dateText,
+  formatMoneyText,
+  moneyToWords,
+  parseMoney,
+  projectStatus,
+  todayVN,
+  workerInitials,
+} from '../lib/format';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 
 interface AdminProjectItem {
@@ -72,10 +81,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
   const [formPhone, setFormPhone] = useState('');
   const [formCategories, setFormCategories] = useState('Vật tư, Vận chuyển, Thiết bị, Nhân công, Khác');
   const [formPlace, setFormPlace] = useState('');
+  const [formBudget, setFormBudget] = useState('');
   const [formStartDate, setFormStartDate] = useState('');
   const [formEndDate, setFormEndDate] = useState('');
   const [formRole, setFormRole] = useState('');
   const [formProjectId, setFormProjectId] = useState('');
+  const [formAvatarUrl, setFormAvatarUrl] = useState('');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [formError, setFormError] = useState('');
 
   // Confirm state
@@ -229,6 +241,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
           body: JSON.stringify({
             name: formName.trim(),
             place: formPlace.trim(),
+            budget: parseMoney(formBudget),
             startDate: formStartDate,
             endDate: formEndDate,
           }),
@@ -249,6 +262,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
             name: formName.trim(),
             role: formRole.trim(),
             phone: formPhone.trim(),
+            avatarUrl: formAvatarUrl,
             ...(formProjectId ? { projectId: formProjectId } : {}),
           }),
         });
@@ -579,6 +593,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                       onClick={() => {
                         setFormName('');
                         setFormPlace('');
+                        setFormBudget('');
                         setFormStartDate(todayVN());
                         setFormEndDate('');
                         setFormError('');
@@ -597,6 +612,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                         setFormRole('');
                         setFormPhone('');
                         setFormProjectId('');
+                        setFormAvatarUrl('');
                         setFormError('');
                         setModalMode('new-worker');
                       }}
@@ -716,7 +732,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                   (detail.workers.length ? (
                     detail.workers.map((w) => (
                       <div key={w.id} className="daily-item">
-                        <span className="avatar">{workerInitials(w.name)}</span>
+                        <span className="avatar">
+                          {w.avatarUrl ? <img src={w.avatarUrl} alt={w.name} /> : workerInitials(w.name)}
+                        </span>
                         <div className="daily-item-body">
                           <div className="daily-line-top">
                             <span className="daily-name">{w.name}</span>
@@ -863,6 +881,18 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                         placeholder="Ví dụ: Bắc Hà, Lào Cai"
                       />
                     </div>
+                    <div className="field">
+                      <label>Ngân sách dự án (đ)</label>
+                      <input
+                        inputMode="numeric"
+                        value={formBudget}
+                        onChange={(e) => setFormBudget(formatMoneyText(e.target.value))}
+                        placeholder="Ví dụ: 500.000.000"
+                      />
+                      {parseMoney(formBudget) > 0 && (
+                        <small className="form-note">{moneyToWords(formBudget)}</small>
+                      )}
+                    </div>
                     <div className="form-grid">
                       <div className="field">
                         <label>Ngày bắt đầu</label>
@@ -886,6 +916,54 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
 
                 {modalMode === 'new-worker' && (
                   <>
+                    <div className="field">
+                      <label>Ảnh đại diện nhân công</label>
+                      <div className="avatar-upload-row">
+                        <span className="avatar-upload-preview">
+                          {formAvatarUrl ? (
+                            <img src={formAvatarUrl} alt="Ảnh nhân công" />
+                          ) : (
+                            workerInitials(formName || 'NV')
+                          )}
+                        </span>
+                        <div className="avatar-upload-actions">
+                          <label className="btn compact" style={{ cursor: uploadingAvatar ? 'wait' : 'pointer' }}>
+                            <Camera size={15} />
+                            <span>{uploadingAvatar ? 'Đang tải...' : formAvatarUrl ? 'Đổi ảnh' : 'Chọn ảnh'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              disabled={uploadingAvatar}
+                              style={{ display: 'none' }}
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                if (!file) return;
+                                setUploadingAvatar(true);
+                                setFormError('');
+                                try {
+                                  const url = await uploadFile(file);
+                                  setFormAvatarUrl(url);
+                                } catch (err) {
+                                  setFormError(err instanceof Error ? err.message : 'Tải ảnh thất bại.');
+                                } finally {
+                                  setUploadingAvatar(false);
+                                  e.target.value = '';
+                                }
+                              }}
+                            />
+                          </label>
+                          {formAvatarUrl && (
+                            <button
+                              type="button"
+                              className="btn text-btn compact danger-text"
+                              onClick={() => setFormAvatarUrl('')}
+                            >
+                              Bỏ ảnh
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                     <div className="form-grid">
                       <div className="field">
                         <label>Vai trò / Nghề</label>

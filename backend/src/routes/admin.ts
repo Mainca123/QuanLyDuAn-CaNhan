@@ -216,6 +216,7 @@ adminRouter.get('/contractors/:id/detail', async (req, res) => {
 const adminCreateProjectSchema = z.object({
   name: z.string().trim().min(1).max(160),
   place: z.string().trim().max(200).optional(),
+  budget: z.coerce.number().int().min(0).optional(),
   startDate: z.string().trim().max(20).optional(),
   endDate: z.string().trim().max(20).optional(),
 });
@@ -236,7 +237,7 @@ adminRouter.post('/contractors/:id/projects', async (req, res) => {
       ownerId: contractor.id,
       name: parsed.data.name,
       place: parsed.data.place ?? '',
-      budget: BigInt(0),
+      budget: BigInt(parsed.data.budget ?? 0),
       startDate: parsed.data.startDate ?? '',
       endDate: parsed.data.endDate ?? '',
     },
@@ -257,6 +258,7 @@ const adminCreateWorkerSchema = z.object({
   name: z.string().trim().min(1).max(120),
   role: z.string().trim().max(80).optional(),
   phone: z.string().trim().max(25).optional(),
+  avatarUrl: z.string().trim().max(500).optional(),
   projectId: z.string().trim().optional(),
 });
 
@@ -288,6 +290,7 @@ adminRouter.post('/contractors/:id/workers', async (req, res) => {
       name: parsed.data.name,
       role: parsed.data.role ?? '',
       phone: parsed.data.phone ?? '',
+      avatarUrl: parsed.data.avatarUrl ?? '',
       ...(validProjectId
         ? { projectWorkers: { create: { projectId: validProjectId } } }
         : {}),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../services/api_service.dart';
+import '../services/update_service.dart';
 import '../widgets/common.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -18,6 +19,14 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
   bool _obscure = true;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UpdateService.checkSilently(context);
+    });
+  }
 
   @override
   void dispose() {

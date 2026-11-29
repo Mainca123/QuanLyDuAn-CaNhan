@@ -88,7 +88,7 @@ export function moneyToWords(value: string | number | undefined): string {
   return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
-export function projectStatus(item: Project): { label: string; cls: 'ontrack' | 'delayed' | 'settled' } {
+export function projectStatus(item: Pick<Project, 'settled' | 'endDate'>): { label: string; cls: 'ontrack' | 'delayed' | 'settled' } {
   if (item.settled) return { label: 'Đã quyết toán', cls: 'settled' };
   if (item.endDate && todayVN() > item.endDate) return { label: 'Chậm tiến độ', cls: 'delayed' };
   return { label: 'Đúng tiến độ', cls: 'ontrack' };

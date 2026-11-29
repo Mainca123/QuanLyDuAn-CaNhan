@@ -1,48 +1,25 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { prisma, toNumber } from '../lib/prisma';
+import { prisma } from '../lib/prisma';
 import { requireAuth, requireAdmin } from '../middleware/auth';
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
 
-async function computeProjectSpent(projectId: string): Promise<number> {
-  const entries = await prisma.ledgerEntry.findMany({ where: { projectId } });
-  let spent = 0;
-  for (const e of entries) {
-    const amt = toNumber(e.amount);
-    if (e.type === 'EXPENSE' || e.type === 'ADVANCE') spent += amt;
-    else if (e.type === 'OUTLAY' && e.paidAt) spent += amt;
-  }
-  return spent;
-}
-
 adminRouter.get('/overview', async (_req, res) => {
-  const [contractors, projects, workers, entries] = await Promise.all([
+  const [contractors, adminsCount, projects, workers, categories] = await Promise.all([
     prisma.user.findMany({ where: { role: 'CONTRACTOR' }, orderBy: { createdAt: 'desc' } }),
+    prisma.user.count({ where: { role: 'ADMIN', active: true } }),
     prisma.project.findMany(),
     prisma.worker.findMany(),
-    prisma.ledgerEntry.findMany(),
+    prisma.expenseCategory.findMany(),
   ]);
-
-  const spentByProject = new Map<string, number>();
-  for (const e of entries) {
-    const amt = toNumber(e.amount);
-    if (e.type === 'EXPENSE' || e.type === 'ADVANCE' || (e.type === 'OUTLAY' && e.paidAt)) {
-      spentByProject.set(e.projectId, (spentByProject.get(e.projectId) ?? 0) + amt);
-    }
-  }
-
-  const categories = await prisma.expenseCategory.findMany();
-  let totalSpent = 0;
-  for (const v of spentByProject.values()) totalSpent += v;
 
   const contractorSummaries = contractors.map((c) => {
     const cProjects = projects.filter((p) => p.ownerId === c.id);
     const cWorkers = workers.filter((w) => w.ownerId === c.id);
     const cCategories = categories.filter((cat) => cat.ownerId === c.id);
-    const cSpent = cProjects.reduce((sum, p) => sum + (spentByProject.get(p.id) ?? 0), 0);
     return {
       id: c.id,
       username: c.username,
@@ -52,7 +29,6 @@ adminRouter.get('/overview', async (_req, res) => {
       projectCount: cProjects.length,
       workerCount: cWorkers.length,
       categoryCount: cCategories.length,
-      spent: cSpent,
     };
   });
 
@@ -63,7 +39,7 @@ adminRouter.get('/overview', async (_req, res) => {
       totalProjects: projects.length,
       settledProjects: projects.filter((p) => p.settled).length,
       totalWorkers: workers.length,
-      totalSpent,
+      totalAdmins: adminsCount,
     },
     contractors: contractorSummaries,
   });
@@ -205,6 +181,7 @@ adminRouter.get('/contractors/:id/detail', async (req, res) => {
     }),
     prisma.project.findMany({
       where: { ownerId: contractor.id },
+      include: { _count: { select: { projectWorkers: true } } },
       orderBy: { createdAt: 'desc' },
     }),
     prisma.worker.findMany({
@@ -212,20 +189,6 @@ adminRouter.get('/contractors/:id/detail', async (req, res) => {
       orderBy: { createdAt: 'asc' },
     }),
   ]);
-
-  const projectsWithSpent = await Promise.all(
-    projects.map(async (p) => ({
-      id: p.id,
-      name: p.name,
-      place: p.place,
-      budget: toNumber(p.budget),
-      startDate: p.startDate,
-      endDate: p.endDate,
-      settled: p.settled,
-      settledAt: p.settledAt,
-      spent: await computeProjectSpent(p.id),
-    }))
-  );
 
   res.json({
     contractor: {
@@ -236,9 +199,101 @@ adminRouter.get('/contractors/:id/detail', async (req, res) => {
       active: contractor.active,
     },
     categories: categories.map((c) => ({ id: c.id, name: c.name, usageCount: c._count.entries })),
-    projects: projectsWithSpent,
+    projects: projects.map((p) => ({
+      id: p.id,
+      name: p.name,
+      place: p.place,
+      startDate: p.startDate,
+      endDate: p.endDate,
+      settled: p.settled,
+      settledAt: p.settledAt,
+      workerCount: p._count.projectWorkers,
+    })),
     workers,
   });
+});
+
+const adminCreateProjectSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  place: z.string().trim().max(200).optional(),
+  startDate: z.string().trim().max(20).optional(),
+  endDate: z.string().trim().max(20).optional(),
+});
+
+adminRouter.post('/contractors/:id/projects', async (req, res) => {
+  const contractor = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!contractor || contractor.role !== 'CONTRACTOR') {
+    res.status(404).json({ error: 'Không tìm thấy chủ thầu.' });
+    return;
+  }
+  const parsed = adminCreateProjectSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Vui lòng nhập tên dự án hợp lệ.' });
+    return;
+  }
+  const created = await prisma.project.create({
+    data: {
+      ownerId: contractor.id,
+      name: parsed.data.name,
+      place: parsed.data.place ?? '',
+      budget: BigInt(0),
+      startDate: parsed.data.startDate ?? '',
+      endDate: parsed.data.endDate ?? '',
+    },
+  });
+  res.status(201).json({
+    id: created.id,
+    name: created.name,
+    place: created.place,
+    startDate: created.startDate,
+    endDate: created.endDate,
+    settled: created.settled,
+    settledAt: created.settledAt,
+    workerCount: 0,
+  });
+});
+
+const adminCreateWorkerSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  role: z.string().trim().max(80).optional(),
+  phone: z.string().trim().max(25).optional(),
+  projectId: z.string().trim().optional(),
+});
+
+adminRouter.post('/contractors/:id/workers', async (req, res) => {
+  const contractor = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!contractor || contractor.role !== 'CONTRACTOR') {
+    res.status(404).json({ error: 'Không tìm thấy chủ thầu.' });
+    return;
+  }
+  const parsed = adminCreateWorkerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Vui lòng nhập họ tên nhân công.' });
+    return;
+  }
+  let validProjectId: string | null = null;
+  if (parsed.data.projectId) {
+    const project = await prisma.project.findFirst({
+      where: { id: parsed.data.projectId, ownerId: contractor.id },
+    });
+    if (!project) {
+      res.status(400).json({ error: 'Dự án được chọn không thuộc chủ thầu này.' });
+      return;
+    }
+    validProjectId = project.id;
+  }
+  const created = await prisma.worker.create({
+    data: {
+      ownerId: contractor.id,
+      name: parsed.data.name,
+      role: parsed.data.role ?? '',
+      phone: parsed.data.phone ?? '',
+      ...(validProjectId
+        ? { projectWorkers: { create: { projectId: validProjectId } } }
+        : {}),
+    },
+  });
+  res.status(201).json(created);
 });
 
 adminRouter.post('/contractors/:id/categories', async (req, res) => {

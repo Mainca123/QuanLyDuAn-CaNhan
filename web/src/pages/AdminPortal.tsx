@@ -10,13 +10,23 @@ import {
   Trash2,
   Edit3,
   Users,
-  Wallet,
   Calendar,
 } from 'lucide-react';
 import { api } from '../lib/api';
-import { AuthUser, ContractorSummary, ExpenseCategory, Project, Worker } from '../types';
-import { dateText, money, projectStatus, todayVN, workerInitials } from '../lib/format';
+import { AuthUser, ContractorSummary, ExpenseCategory, Worker } from '../types';
+import { dateText, projectStatus, todayVN, workerInitials } from '../lib/format';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+
+interface AdminProjectItem {
+  id: string;
+  name: string;
+  place: string;
+  startDate: string;
+  endDate: string;
+  settled: boolean;
+  settledAt: string;
+  workerCount?: number;
+}
 
 interface AdminPortalProps {
   user: AuthUser;
@@ -35,7 +45,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
       totalProjects: number;
       settledProjects: number;
       totalWorkers: number;
-      totalSpent: number;
+      totalAdmins: number;
     };
     contractors: ContractorSummary[];
   } | null>(null);
@@ -46,19 +56,26 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
   const [detail, setDetail] = useState<{
     contractor: { id: string; username: string; name: string; phone: string; active: boolean };
     categories: ExpenseCategory[];
-    projects: Project[];
+    projects: AdminProjectItem[];
     workers: Worker[];
   } | null>(null);
   const [staff, setStaff] = useState<{ id: string; username: string; name: string; phone: string }[]>([]);
 
   // Modal state
-  const [modalMode, setModalMode] = useState<null | 'new-contractor' | 'edit-contractor' | 'new-category' | 'new-admin'>(null);
+  const [modalMode, setModalMode] = useState<
+    null | 'new-contractor' | 'edit-contractor' | 'new-category' | 'new-project' | 'new-worker' | 'new-admin'
+  >(null);
   const [editingContractor, setEditingContractor] = useState<ContractorSummary | null>(null);
   const [formName, setFormName] = useState('');
   const [formUsername, setFormUsername] = useState('');
   const [formPassword, setFormPassword] = useState('1234');
   const [formPhone, setFormPhone] = useState('');
   const [formCategories, setFormCategories] = useState('Vật tư, Vận chuyển, Thiết bị, Nhân công, Khác');
+  const [formPlace, setFormPlace] = useState('');
+  const [formStartDate, setFormStartDate] = useState('');
+  const [formEndDate, setFormEndDate] = useState('');
+  const [formRole, setFormRole] = useState('');
+  const [formProjectId, setFormProjectId] = useState('');
   const [formError, setFormError] = useState('');
 
   // Confirm state
@@ -199,6 +216,44 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
         });
         setModalMode(null);
         notify('Đã thêm danh mục chi.');
+        await loadDetail(selectedId);
+      });
+    } else if (modalMode === 'new-project' && selectedId) {
+      if (!formName.trim()) {
+        setFormError('Nhập tên dự án.');
+        return;
+      }
+      askSave('Xác nhận tạo dự án hộ?', `Tạo dự án "${formName.trim()}" cho chủ thầu ${detail?.contractor.name ?? ''}?`, async () => {
+        await api(`/admin/contractors/${selectedId}/projects`, {
+          method: 'POST',
+          body: JSON.stringify({
+            name: formName.trim(),
+            place: formPlace.trim(),
+            startDate: formStartDate,
+            endDate: formEndDate,
+          }),
+        });
+        setModalMode(null);
+        notify('Đã tạo dự án hộ chủ thầu.');
+        await loadDetail(selectedId);
+      });
+    } else if (modalMode === 'new-worker' && selectedId) {
+      if (!formName.trim()) {
+        setFormError('Nhập họ và tên nhân công.');
+        return;
+      }
+      askSave('Xác nhận tạo nhân công hộ?', `Tạo hồ sơ nhân công "${formName.trim()}" cho chủ thầu ${detail?.contractor.name ?? ''}?`, async () => {
+        await api(`/admin/contractors/${selectedId}/workers`, {
+          method: 'POST',
+          body: JSON.stringify({
+            name: formName.trim(),
+            role: formRole.trim(),
+            phone: formPhone.trim(),
+            ...(formProjectId ? { projectId: formProjectId } : {}),
+          }),
+        });
+        setModalMode(null);
+        notify('Đã tạo hồ sơ nhân công hộ chủ thầu.');
         await loadDetail(selectedId);
       });
     } else if (modalMode === 'new-admin') {
@@ -413,13 +468,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                 </article>
                 <article className="metric">
                   <div className="metric-top">
-                    <span className="metric-icon mint">
-                      <Wallet size={17} />
+                    <span className="metric-icon blue">
+                      <ShieldCheck size={17} />
                     </span>
-                    Tổng đã chi
+                    Quản trị viên
                   </div>
-                  <strong>{money(overview.stats.totalSpent)}</strong>
-                  <small>Cộng dồn toàn hệ thống</small>
+                  <strong>{overview.stats.totalAdmins}</strong>
+                  <small>Đang quản trị hệ thống</small>
                 </article>
               </section>
               <section className="panel">
@@ -517,6 +572,38 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                       <Plus size={15} /> Thêm danh mục
                     </button>
                   )}
+                  {detailTab === 'projects' && (
+                    <button
+                      type="button"
+                      className="btn primary compact"
+                      onClick={() => {
+                        setFormName('');
+                        setFormPlace('');
+                        setFormStartDate(todayVN());
+                        setFormEndDate('');
+                        setFormError('');
+                        setModalMode('new-project');
+                      }}
+                    >
+                      <Plus size={15} /> Tạo dự án hộ
+                    </button>
+                  )}
+                  {detailTab === 'workers' && (
+                    <button
+                      type="button"
+                      className="btn primary compact"
+                      onClick={() => {
+                        setFormName('');
+                        setFormRole('');
+                        setFormPhone('');
+                        setFormProjectId('');
+                        setFormError('');
+                        setModalMode('new-worker');
+                      }}
+                    >
+                      <Plus size={15} /> Tạo nhân công hộ
+                    </button>
+                  )}
                 </div>
                 <div
                   className="fin-filter-bar"
@@ -590,6 +677,12 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                   (detail.projects.length ? (
                     detail.projects.map((p) => {
                       const st = projectStatus(p);
+                      const timeRange = [
+                        p.startDate ? dateText(p.startDate) : '',
+                        p.endDate ? dateText(p.endDate) : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' → ');
                       return (
                         <div key={p.id} className="daily-item">
                           <span className="metric-icon">
@@ -602,7 +695,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                             </div>
                             <div className="daily-line-bottom">
                               <span className="daily-role">
-                                {p.place} · Ngân sách {money(p.budget)} · Đã chi {money(p.spent ?? 0)}
+                                {[
+                                  p.place || 'Chưa cập nhật địa điểm',
+                                  timeRange,
+                                  `${p.workerCount ?? 0} nhân công`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
                               </span>
                             </div>
                           </div>
@@ -610,7 +709,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                       );
                     })
                   ) : (
-                    <div className="empty">Chủ thầu chưa tạo dự án nào.</div>
+                    <div className="empty">Chủ thầu chưa có dự án nào. Bấm "Tạo dự án hộ" để khởi tạo.</div>
                   ))}
 
                 {detailTab === 'workers' &&
@@ -623,13 +722,15 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                             <span className="daily-name">{w.name}</span>
                           </div>
                           <div className="daily-line-bottom">
-                            <span className="daily-role">{w.role || 'Nhân công'}</span>
+                            <span className="daily-role">
+                              {[w.role || 'Nhân công', w.phone].filter(Boolean).join(' · ')}
+                            </span>
                           </div>
                         </div>
                       </div>
                     ))
                   ) : (
-                    <div className="empty">Chủ thầu chưa có nhân công nào.</div>
+                    <div className="empty">Chủ thầu chưa có nhân công nào. Bấm "Tạo nhân công hộ" để thêm mới.</div>
                   ))}
               </section>
             </>
@@ -731,15 +832,96 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                       ? 'Sửa tài khoản chủ thầu'
                       : modalMode === 'new-category'
                         ? 'Thêm danh mục chi'
-                        : 'Thêm Quản trị viên'}
+                        : modalMode === 'new-project'
+                          ? 'Tạo dự án hộ chủ thầu'
+                          : modalMode === 'new-worker'
+                            ? 'Tạo nhân công hộ chủ thầu'
+                            : 'Thêm Quản trị viên'}
                 </h2>
               </div>
               <div className="dialog-body">
                 <div className="field">
-                  <label>{modalMode === 'new-category' ? 'Tên danh mục chi' : 'Họ và tên / Đơn vị'}</label>
+                  <label>
+                    {modalMode === 'new-category'
+                      ? 'Tên danh mục chi'
+                      : modalMode === 'new-project'
+                        ? 'Tên dự án / công trình *'
+                        : modalMode === 'new-worker'
+                          ? 'Họ và tên nhân công *'
+                          : 'Họ và tên / Đơn vị'}
+                  </label>
                   <input value={formName} onChange={(e) => setFormName(e.target.value)} required />
                 </div>
-                {modalMode !== 'new-category' && (
+
+                {modalMode === 'new-project' && (
+                  <>
+                    <div className="field">
+                      <label>Địa điểm thi công</label>
+                      <input
+                        value={formPlace}
+                        onChange={(e) => setFormPlace(e.target.value)}
+                        placeholder="Ví dụ: Bắc Hà, Lào Cai"
+                      />
+                    </div>
+                    <div className="form-grid">
+                      <div className="field">
+                        <label>Ngày bắt đầu</label>
+                        <input
+                          type="date"
+                          value={formStartDate}
+                          onChange={(e) => setFormStartDate(e.target.value)}
+                        />
+                      </div>
+                      <div className="field">
+                        <label>Ngày kết thúc (dự kiến)</label>
+                        <input
+                          type="date"
+                          value={formEndDate}
+                          onChange={(e) => setFormEndDate(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {modalMode === 'new-worker' && (
+                  <>
+                    <div className="form-grid">
+                      <div className="field">
+                        <label>Vai trò / Nghề</label>
+                        <input
+                          value={formRole}
+                          onChange={(e) => setFormRole(e.target.value)}
+                          placeholder="Ví dụ: Thợ xây, Phụ hồ..."
+                        />
+                      </div>
+                      <div className="field">
+                        <label>Số điện thoại</label>
+                        <input
+                          type="tel"
+                          value={formPhone}
+                          onChange={(e) => setFormPhone(e.target.value)}
+                          placeholder="09xx..."
+                        />
+                      </div>
+                    </div>
+                    {detail && detail.projects.length > 0 && (
+                      <div className="field">
+                        <label>Gắn vào dự án (không bắt buộc)</label>
+                        <select value={formProjectId} onChange={(e) => setFormProjectId(e.target.value)}>
+                          <option value="">-- Chưa gắn dự án --</option>
+                          {detail.projects.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {(modalMode === 'new-contractor' || modalMode === 'edit-contractor' || modalMode === 'new-admin') && (
                   <>
                     <div className="form-grid">
                       <div className="field">

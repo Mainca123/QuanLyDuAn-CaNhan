@@ -18,10 +18,14 @@ declare global {
   }
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'quanlyduan_dev_jwt_secret_change_in_prod_2026';
+const JWT_SECRET = process.env.JWT_SECRET || '';
+if (process.env.NODE_ENV === 'production' && JWT_SECRET.length < 32) {
+  throw new Error('JWT_SECRET must be set (>= 32 chars) in production.');
+}
+const EFFECTIVE_JWT_SECRET = JWT_SECRET || 'quanlyduan_dev_jwt_secret_change_in_prod_2026';
 
 export function signToken(user: AuthUser): string {
-  return jwt.sign({ sub: user.id, role: user.role }, JWT_SECRET, { expiresIn: '14d' });
+  return jwt.sign({ sub: user.id, role: user.role }, EFFECTIVE_JWT_SECRET, { expiresIn: '14d' });
 }
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
@@ -32,7 +36,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return;
   }
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as { sub: string };
+    const payload = jwt.verify(token, EFFECTIVE_JWT_SECRET) as { sub: string };
     const user = await prisma.user.findUnique({ where: { id: payload.sub } });
     if (!user || !user.active) {
       res.status(401).json({ error: 'Tài khoản không tồn tại hoặc đã bị khóa.' });

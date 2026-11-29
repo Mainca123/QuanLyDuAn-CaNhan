@@ -57,7 +57,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               id="login-username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="admin, user hoặc thau2"
+              placeholder="Nhập tên đăng nhập hoặc SĐT"
               required
               autoComplete="username"
             />
@@ -69,7 +69,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Mặc định 1234"
+              placeholder="Nhập mật khẩu"
               required
               autoComplete="current-password"
             />
@@ -83,45 +83,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLogin }) => {
             {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
           </button>
         </form>
-        <div className="auth-divider">Tài khoản mẫu (mật khẩu 1234)</div>
-        <div className="demo-quick-grid">
-          <button
-            type="button"
-            className="demo-account-btn"
-            disabled={loading}
-            onClick={() => doLogin('admin', '1234')}
-          >
-            <div>
-              <strong>Quản trị viên</strong>
-              <small>admin / 1234</small>
-            </div>
-            <span className="role-badge admin">Admin</span>
-          </button>
-          <button
-            type="button"
-            className="demo-account-btn"
-            disabled={loading}
-            onClick={() => doLogin('user', '1234')}
-          >
-            <div>
-              <strong>Anh Minh · Thầu An Phú</strong>
-              <small>user / 1234</small>
-            </div>
-            <span className="role-badge user">Chủ thầu</span>
-          </button>
-          <button
-            type="button"
-            className="demo-account-btn"
-            disabled={loading}
-            onClick={() => doLogin('thau2', '1234')}
-          >
-            <div>
-              <strong>Chị Lan · Xây dựng Bắc Hà</strong>
-              <small>thau2 / 1234</small>
-            </div>
-            <span className="role-badge user">Chủ thầu</span>
-          </button>
-        </div>
       </section>
     </div>
   );

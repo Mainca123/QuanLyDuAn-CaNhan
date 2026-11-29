@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../services/update_service.dart';
 import '../widgets/common.dart';
 import 'attendance_screen.dart';
 import 'finance_screen.dart';
@@ -30,6 +31,9 @@ class _ShellScreenState extends State<ShellScreen> {
       AttendanceScreen(state: widget.state),
       FinanceScreen(state: widget.state),
     ];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UpdateService.checkSilently(context);
+    });
   }
 
   Future<void> _openMenu() async {

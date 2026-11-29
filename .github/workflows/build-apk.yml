@@ -1,0 +1,64 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release version tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Prepare Android runner & build APK
+        working-directory: mobile
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          GITHUB_REPO: ${{ github.repository }}
+        run: |
+          TAG_NAME="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG_NAME="${{ github.event.inputs.tag }}"
+          fi
+          APP_VER="${TAG_NAME#v}"
+          API_URL="${API_BASE_URL:-https://quanlyduan-app.onrender.com/api}"
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org com.quanlyduan .
+          fi
+          flutter pub get
+          flutter build apk --release \
+            --dart-define="API_BASE_URL=${API_URL}" \
+            --dart-define="APP_VERSION=${APP_VER}" \
+            --dart-define="GITHUB_REPO=${GITHUB_REPO}"
+          cp build/app/outputs/flutter-apk/app-release.apk "CongTrinh-${TAG_NAME}.apk"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
+          name: Công Trình ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
+          body: |
+            Bản cập nhật ứng dụng di động **Công Trình**.
+            Mở ứng dụng để tự động nhận thông báo cập nhật hoặc tải tệp APK đính kèm bên dưới.
+          files: mobile/CongTrinh-*.apk

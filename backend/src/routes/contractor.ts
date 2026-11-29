@@ -374,6 +374,16 @@ contractorRouter.post('/projects/:id/settlement', async (req, res) => {
     return;
   }
 
+  const requestedWorkerIds = [...new Set(parsed.data.rates.map((r) => r.workerId))];
+  const ownedWorkers = await prisma.worker.findMany({
+    where: { ownerId: proj.ownerId, id: { in: requestedWorkerIds } },
+    select: { id: true },
+  });
+  if (ownedWorkers.length !== requestedWorkerIds.length) {
+    res.status(403).json({ error: 'Có nhân công không thuộc chủ thầu của dự án này.' });
+    return;
+  }
+
   const today = todayVN();
   await prisma.$transaction(async (tx) => {
     for (const r of parsed.data.rates) {
@@ -404,6 +414,14 @@ contractorRouter.patch('/projects/:id/payroll/:workerId', async (req, res) => {
   }
   if (!proj.settled) {
     res.status(400).json({ error: 'Chỉ mở bảng trả lương khi dự án đã chốt quyết toán.' });
+    return;
+  }
+  const ownedWorker = await prisma.worker.findFirst({
+    where: { id: req.params.workerId, ownerId: proj.ownerId },
+    select: { id: true },
+  });
+  if (!ownedWorker) {
+    res.status(403).json({ error: 'Nhân công không thuộc chủ thầu này.' });
     return;
   }
   const salaryPaid = Boolean(req.body?.salaryPaid);
@@ -658,6 +676,15 @@ contractorRouter.post('/attendance/batch', async (req, res) => {
     res.status(400).json({ error: 'Dự án đã quyết toán, không thể chấm công.' });
     return;
   }
+  const batchWorkerIds = [...new Set(parsed.data.records.map((r) => r.workerId))];
+  const ownedBatchWorkers = await prisma.worker.findMany({
+    where: { ownerId: proj.ownerId, id: { in: batchWorkerIds } },
+    select: { id: true },
+  });
+  if (ownedBatchWorkers.length !== batchWorkerIds.length) {
+    res.status(403).json({ error: 'Có nhân công không thuộc chủ thầu này.' });
+    return;
+  }
 
   let added = 0;
   let updated = 0;
@@ -776,6 +803,20 @@ contractorRouter.post('/entries', async (req, res) => {
     res.status(400).json({ error: 'Ngày trả tiền phải từ ngày chi hộ trở đi.' });
     return;
   }
+  if (d.type !== 'ADVANCE' && d.categoryId) {
+    const ownedCat = await prisma.expenseCategory.findFirst({ where: { id: d.categoryId, ownerId: proj.ownerId } });
+    if (!ownedCat) {
+      res.status(403).json({ error: 'Danh mục chi không thuộc chủ thầu này.' });
+      return;
+    }
+  }
+  if (d.type !== 'EXPENSE' && d.workerId) {
+    const ownedW = await prisma.worker.findFirst({ where: { id: d.workerId, ownerId: proj.ownerId } });
+    if (!ownedW) {
+      res.status(403).json({ error: 'Nhân công không thuộc chủ thầu này.' });
+      return;
+    }
+  }
 
   const created = await prisma.ledgerEntry.create({
     data: {
@@ -830,6 +871,20 @@ contractorRouter.patch('/entries/:id', async (req, res) => {
   if (existing.type === 'OUTLAY' && nextPaidAt && nextPaidAt < nextDate) {
     res.status(400).json({ error: 'Ngày trả tiền phải từ ngày chi hộ trở đi.' });
     return;
+  }
+  if (parsed.data.categoryId) {
+    const ownedCat = await prisma.expenseCategory.findFirst({ where: { id: parsed.data.categoryId, ownerId: existing.ownerId } });
+    if (!ownedCat) {
+      res.status(403).json({ error: 'Danh mục chi không thuộc chủ thầu này.' });
+      return;
+    }
+  }
+  if (parsed.data.workerId) {
+    const ownedW = await prisma.worker.findFirst({ where: { id: parsed.data.workerId, ownerId: existing.ownerId } });
+    if (!ownedW) {
+      res.status(403).json({ error: 'Nhân công không thuộc chủ thầu này.' });
+      return;
+    }
   }
   const updated = await prisma.ledgerEntry.update({
     where: { id: existing.id },

@@ -1,4 +1,5 @@
 const TOKEN_KEY = 'quanlyduan_jwt';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 
 export function getToken(): string {
   return localStorage.getItem(TOKEN_KEY) || '';
@@ -16,7 +17,7 @@ export async function api<T>(path: string, opts: RequestInit = {}): Promise<T> {
   if (!(opts.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const res = await fetch(`/api${path}`, { ...opts, headers });
+  const res = await fetch(`${API_BASE}${path}`, { ...opts, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `Lỗi máy chủ (${res.status})`);

@@ -20,8 +20,6 @@ class _ShellScreenState extends State<ShellScreen> {
   int _index = 0;
   late final List<Widget> _screens;
 
-  static const _titles = ['Tổng quan', 'Nhân công', 'Chấm công', 'Chi phí'];
-
   @override
   void initState() {
     super.initState();
@@ -36,15 +34,25 @@ class _ShellScreenState extends State<ShellScreen> {
     });
   }
 
-  Future<void> _openMenu() async {
+  Future<void> _openAccountMenu() async {
+    final user = widget.state.user;
     final shouldLogout = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Đăng xuất khỏi ứng dụng?'),
-        content: Text('Tài khoản ${widget.state.user?.name ?? ''} sẽ được đăng xuất trên thiết bị này.'),
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Đăng xuất khỏi ứng dụng?', style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 18)),
+        content: Text(
+          'Tài khoản ${user?.name ?? ''} (${user?.username ?? ''}) sẽ được đăng xuất trên thiết bị này.',
+          style: const TextStyle(color: muted, fontSize: 14, height: 1.4),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Để sau')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Đăng xuất')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: red),
+            child: const Text('Đăng xuất'),
+          ),
         ],
       ),
     );
@@ -52,31 +60,86 @@ class _ShellScreenState extends State<ShellScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_titles[_index], style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 19)),
-            if (widget.state.selectedProject != null)
-              Text(widget.state.selectedProject!.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w500)),
-          ]),
-          actions: [
-            IconButton(tooltip: 'Đăng xuất', onPressed: _openMenu, icon: const Icon(Icons.logout_rounded, color: ink)),
-            const SizedBox(width: 6),
+  Widget build(BuildContext context) {
+    final user = widget.state.user;
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 58,
+        bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1, color: line)),
+        title: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(color: brandAccent, borderRadius: BorderRadius.circular(9)),
+              child: const Icon(Icons.apartment_rounded, color: brandInk, size: 19),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Công Trình', style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 16.5, letterSpacing: -0.4, height: 1.1)),
+                  Text(
+                    user?.name.isNotEmpty == true ? user!.name : 'Quản lý dự án',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w500),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
-        body: IndexedStack(index: _index, children: _screens),
-        bottomNavigationBar: NavigationBar(
+        actions: [
+          IconButton(
+            tooltip: 'Đăng xuất',
+            onPressed: _openAccountMenu,
+            icon: const Icon(Icons.logout_rounded, color: muted, size: 21),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: IndexedStack(index: _index, children: _screens),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: line)),
+          boxShadow: [BoxShadow(color: Color(0x12142A24), blurRadius: 16, offset: Offset(0, -3))],
+        ),
+        child: NavigationBar(
           selectedIndex: _index,
-          height: 68,
+          height: 66,
           backgroundColor: Colors.white,
-          indicatorColor: mint,
+          surfaceTintColor: Colors.transparent,
+          indicatorColor: const Color(0xFFEAF3E9),
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           onDestinationSelected: (index) => setState(() => _index = index),
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), selectedIcon: Icon(Icons.space_dashboard_rounded), label: 'Trang chủ'),
-            NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups_rounded), label: 'Nhân công'),
-            NavigationDestination(icon: Icon(Icons.event_note_outlined), selectedIcon: Icon(Icons.event_note_rounded), label: 'Chấm công'),
-            NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet_rounded), label: 'Chi phí'),
+            NavigationDestination(
+              icon: Icon(Icons.space_dashboard_outlined, color: muted),
+              selectedIcon: Icon(Icons.space_dashboard_rounded, color: Color(0xFF1F5A42)),
+              label: 'Trang chủ',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.groups_outlined, color: muted),
+              selectedIcon: Icon(Icons.groups_rounded, color: Color(0xFF1F5A42)),
+              label: 'Nhân công',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.event_note_outlined, color: muted),
+              selectedIcon: Icon(Icons.event_note_rounded, color: Color(0xFF1F5A42)),
+              label: 'Chấm công',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.account_balance_wallet_outlined, color: muted),
+              selectedIcon: Icon(Icons.account_balance_wallet_rounded, color: Color(0xFF1F5A42)),
+              label: 'Chi phí',
+            ),
           ],
         ),
-      );
+      ),
+    );
+  }
 }

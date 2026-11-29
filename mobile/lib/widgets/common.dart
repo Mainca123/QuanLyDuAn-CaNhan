@@ -4,14 +4,30 @@ import 'package:intl/intl.dart';
 import '../app_state.dart';
 import '../models/models.dart';
 
-const ink = Color(0xFF183B36);
-const green = Color(0xFF2E7A68);
-const mint = Color(0xFFE5F2EC);
-const canvas = Color(0xFFF5F7F5);
-const muted = Color(0xFF77817E);
-const line = Color(0xFFE7ECE9);
-const orange = Color(0xFFBC7228);
-const red = Color(0xFFB94A46);
+// Exact Web CSS design tokens (web/src/styles.css)
+const forest = Color(0xFF142C24);
+const heroStart = Color(0xFF173C31);
+const heroMid = Color(0xFF1E493A);
+const heroEnd = Color(0xFF2A5B44);
+const green = Color(0xFF21664C);
+const greenHover = Color(0xFF174F39);
+const brandAccent = Color(0xFFCCE9A9);
+const brandInk = Color(0xFF193D30);
+const ink = Color(0xFF17261F);
+const muted = Color(0xFF52655C);
+const line = Color(0xFFE0E8E1);
+const canvas = Color(0xFFF4F6F2);
+
+const mintBg = Color(0xFFE4F2E8);
+const mint = Color(0xFFE9F3EB);
+const mintFg = Color(0xFF1D643E);
+const amberBg = Color(0xFFFAF0DB);
+const amberFg = Color(0xFF885C1D);
+const orange = Color(0xFFB7741D);
+const blueBg = Color(0xFFE9EFF8);
+const blueFg = Color(0xFF3A5E91);
+const red = Color(0xFFA32E32);
+const redBg = Color(0xFFFDECEC);
 
 String shortDate(String value) {
   final parsed = DateTime.tryParse(value);
@@ -31,30 +47,66 @@ Future<void> showProjectPicker(BuildContext context, AppState state) async {
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (context) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Chọn công trình', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-            const SizedBox(height: 12),
-            ...state.projects.map((project) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    backgroundColor: project.id == state.selectedProjectId ? mint : canvas,
-                    child: Icon(Icons.domain_outlined, color: project.id == state.selectedProjectId ? green : muted),
-                  ),
-                  title: Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(project.place.isEmpty ? 'Chưa có địa điểm' : project.place),
-                  trailing: project.id == state.selectedProjectId ? const Icon(Icons.check_circle, color: green) : null,
-                  onTap: () {
-                    state.selectProject(project.id);
-                    Navigator.pop(context);
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.72),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 2, 18, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Chuyển công trình', style: TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text('${state.projects.length} công trình hiện có', style: const TextStyle(color: muted, fontSize: 13)),
+              const SizedBox(height: 12),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: state.projects.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1, color: line),
+                  itemBuilder: (context, index) {
+                    final project = state.projects[index];
+                    final selected = project.id == state.selectedProjectId;
+                    return ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: selected ? mintBg : canvas,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Icon(Icons.apartment_rounded, color: selected ? green : muted, size: 20),
+                      ),
+                      title: Text(
+                        project.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: ink, fontWeight: selected ? FontWeight.w800 : FontWeight.w600, fontSize: 15),
+                      ),
+                      subtitle: Text(
+                        [
+                          if (project.place.isNotEmpty) project.place,
+                          project.settled ? 'Đã quyết toán' : 'Đang thi công',
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: muted, fontSize: 12),
+                      ),
+                      trailing: selected ? const Icon(Icons.check_circle_rounded, color: green) : null,
+                      onTap: () {
+                        state.selectProject(project.id);
+                        Navigator.pop(context);
+                      },
+                    );
                   },
-                )),
-          ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     ),
@@ -62,100 +114,358 @@ Future<void> showProjectPicker(BuildContext context, AppState state) async {
 }
 
 class ProjectBanner extends StatelessWidget {
-  const ProjectBanner({super.key, required this.state, required this.project});
+  const ProjectBanner({super.key, required this.state, required this.project, this.compact = false});
 
   final AppState state;
   final Project project;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final count = project.workerIds.length;
-    return Material(
-      color: ink,
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: () => showProjectPicker(context, state),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.apartment_rounded, color: Color(0xFFB5DCC9), size: 19),
-                  const SizedBox(width: 8),
-                  const Text('CÔNG TRÌNH ĐANG XEM', style: TextStyle(color: Color(0xFFB5DCC9), fontSize: 11, letterSpacing: 1.1, fontWeight: FontWeight.w700)),
-                  const Spacer(),
-                  const Icon(Icons.unfold_more_rounded, color: Colors.white70, size: 20),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(project.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Colors.white, fontWeight: FontWeight.w800, height: 1.15)),
-              if (project.place.isNotEmpty) ...[
-                const SizedBox(height: 5),
-                Text(project.place, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFD1E0D9), fontSize: 13)),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [heroStart, heroMid, heroEnd],
+          stops: [0.0, 0.64, 1.0],
+        ),
+        borderRadius: BorderRadius.circular(17),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(compact ? 15 : 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.apartment_rounded, color: Color(0xFFD4E9D6), size: 15),
+                const SizedBox(width: 6),
+                const Expanded(
+                  child: Text(
+                    'CÔNG TRÌNH ĐANG XEM',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Color(0xFFD4E9D6), fontSize: 11, letterSpacing: 1.3, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                if (project.settled)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(color: Colors.white.withOpacity(0.16), borderRadius: BorderRadius.circular(6)),
+                    child: const Text('Đã quyết toán', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                  ),
               ],
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  StatusBadge(label: project.settled ? 'Đã quyết toán' : 'Đang thi công', icon: project.settled ? Icons.verified_outlined : Icons.construction_rounded),
-                  StatusBadge(label: '$count nhân công', icon: Icons.groups_2_outlined),
-                  StatusBadge(label: project.endDate.isEmpty ? 'Chưa có ngày kết thúc' : 'Đến ${shortDate(project.endDate)}', icon: Icons.event_outlined),
-                ],
+            ),
+            SizedBox(height: compact ? 6 : 8),
+            Text(
+              project.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: compact ? 18 : 21,
+                fontWeight: FontWeight.w800,
+                height: 1.2,
+                letterSpacing: -0.4,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              children: [
+                if (project.place.isNotEmpty)
+                  _HeroMetaItem(icon: Icons.location_on_outlined, text: project.place),
+                _HeroMetaItem(icon: Icons.groups_2_outlined, text: '$count nhân công'),
+                if (!compact)
+                  _HeroMetaItem(
+                    icon: Icons.event_outlined,
+                    text: project.endDate.isEmpty ? 'Chưa có hạn hoàn thành' : 'Đến ${formatDate(project.endDate)}',
+                  ),
+              ],
+            ),
+            if (state.projects.length > 1) ...[
+              SizedBox(height: compact ? 12 : 14),
+              Material(
+                color: const Color(0xFFF8FBF7),
+                borderRadius: BorderRadius.circular(9),
+                child: InkWell(
+                  onTap: () => showProjectPicker(context, state),
+                  borderRadius: BorderRadius.circular(9),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.swap_horiz_rounded, color: green, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            project.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Color(0xFF1C362B), fontSize: 13.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Text('Đổi', style: TextStyle(color: green, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                        const Icon(Icons.keyboard_arrow_down_rounded, color: green, size: 19),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class StatusBadge extends StatelessWidget {
-  const StatusBadge({super.key, required this.label, required this.icon});
-  final String label;
+class _HeroMetaItem extends StatelessWidget {
+  const _HeroMetaItem({required this.icon, required this.text});
   final IconData icon;
+  final String text;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(color: Colors.white.withOpacity(.12), borderRadius: BorderRadius.circular(20), border: Border.all(color: Colors.white.withOpacity(.14))),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 14, color: const Color(0xFFB5DCC9)),
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: const Color(0xFFD4E9D6)),
           const SizedBox(width: 5),
-          Text(label, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
-        ]),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFFE1EDE5), fontSize: 13),
+            ),
+          ),
+        ],
       );
 }
 
-class KpiTile extends StatelessWidget {
-  const KpiTile({super.key, required this.label, required this.value, required this.icon, this.color = green, this.compact = false});
+class KpiCardData {
+  const KpiCardData({
+    required this.label,
+    required this.value,
+    required this.icon,
+    this.subtitle,
+    this.iconBg = mintBg,
+    this.iconFg = mintFg,
+    this.valueColor = ink,
+  });
+
   final String label;
   final String value;
+  final String? subtitle;
   final IconData icon;
-  final Color color;
-  final bool compact;
+  final Color iconBg;
+  final Color iconFg;
+  final Color valueColor;
+}
+
+/// Zero-overflow 2-column KPI grid using Row + Expanded (never fixed childAspectRatio).
+class KpiGrid extends StatelessWidget {
+  const KpiGrid({super.key, required this.items});
+  final List<KpiCardData> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < items.length; i += 2) {
+      final first = items[i];
+      final second = i + 1 < items.length ? items[i + 1] : null;
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _KpiCard(data: first)),
+              const SizedBox(width: 10),
+              Expanded(child: second != null ? _KpiCard(data: second) : const SizedBox.shrink()),
+            ],
+          ),
+        ),
+      );
+      if (i + 2 < items.length) rows.add(const SizedBox(height: 10));
+    }
+    return Column(children: rows);
+  }
+}
+
+class _KpiCard extends StatelessWidget {
+  const _KpiCard({required this.data});
+  final KpiCardData data;
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.all(compact ? 13 : 15),
-        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(18)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(icon, size: 17, color: color),
-            const SizedBox(width: 6),
-            Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w600))),
-          ]),
-          const SizedBox(height: 11),
-          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: ink, fontSize: compact ? 15 : 18, fontWeight: FontWeight.w800, letterSpacing: -.3)),
-        ]),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: line),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: const [BoxShadow(color: Color(0x091D3B28), blurRadius: 3, offset: Offset(0, 2))],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(color: data.iconBg, borderRadius: BorderRadius.circular(8)),
+                  child: Icon(data.icon, size: 17, color: data.iconFg),
+                ),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    data.label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.2),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                data.value,
+                style: TextStyle(color: data.valueColor, fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.4),
+              ),
+            ),
+            if (data.subtitle != null && data.subtitle!.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(
+                data.subtitle!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: muted, fontSize: 11.5),
+              ),
+            ],
+          ],
+        ),
       );
+}
+
+class WebPanel extends StatelessWidget {
+  const WebPanel({
+    super.key,
+    required this.child,
+    this.title,
+    this.subtitle,
+    this.icon,
+    this.trailing,
+    this.padding = const EdgeInsets.fromLTRB(14, 0, 14, 14),
+  });
+
+  final Widget child;
+  final String? title;
+  final String? subtitle;
+  final IconData? icon;
+  final Widget? trailing;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: line),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: const [BoxShadow(color: Color(0x091D3B28), blurRadius: 3, offset: Offset(0, 2))],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 13, 14, 10),
+                child: Row(
+                  children: [
+                    if (icon != null) ...[
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(color: const Color(0xFFEBF3EB), borderRadius: BorderRadius.circular(9)),
+                        child: Icon(icon, size: 17, color: const Color(0xFF27694F)),
+                      ),
+                      const SizedBox(width: 9),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title!, style: const TextStyle(color: ink, fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                          if (subtitle != null && subtitle!.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(subtitle!, style: const TextStyle(color: muted, fontSize: 12.5)),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+                  ],
+                ),
+              ),
+            Padding(padding: padding, child: child),
+          ],
+        ),
+      );
+}
+
+class StatusPill extends StatelessWidget {
+  const StatusPill({
+    super.key,
+    required this.label,
+    this.bg = mint,
+    this.fg = const Color(0xFF20563B),
+  });
+
+  factory StatusPill.amber(String label) => StatusPill(label: label, bg: const Color(0xFFFFF0D8), fg: const Color(0xFF795213));
+  factory StatusPill.neutral(String label) => StatusPill(label: label, bg: const Color(0xFFEFF2EF), fg: const Color(0xFF48594E));
+  factory StatusPill.danger(String label) => StatusPill(label: label, bg: redBg, fg: red);
+
+  final String label;
+  final Color bg;
+  final Color fg;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+        child: Text(label, style: TextStyle(color: fg, fontSize: 11.5, fontWeight: FontWeight.w700)),
+      );
+}
+
+class AvatarBadge extends StatelessWidget {
+  const AvatarBadge({super.key, required this.name, this.index = 0, this.size = 38});
+  final String name;
+  final int index;
+  final double size;
+
+  static const _bgTones = [Color(0xFFE3F0E4), Color(0xFFF7EBD5), Color(0xFFE9ECF7), Color(0xFFEFE6F2)];
+  static const _fgTones = [Color(0xFF245E48), Color(0xFF7E551B), Color(0xFF455A85), Color(0xFF674377)];
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = index.abs() % 4;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: _bgTones[tone], shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: Text(
+        initials(name),
+        style: TextStyle(color: _fgTones[tone], fontSize: size * 0.34, fontWeight: FontWeight.w800),
+      ),
+    );
+  }
 }
 
 class SectionHeading extends StatelessWidget {
@@ -166,12 +476,23 @@ class SectionHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(top: 22, bottom: 11),
-        child: Row(children: [
-          Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: ink))),
-          if (action != null)
-            TextButton(onPressed: onAction, child: Text(action!, style: const TextStyle(color: green, fontWeight: FontWeight.w700))),
-        ]),
+        padding: const EdgeInsets.only(top: 18, bottom: 10),
+        child: Row(
+          children: [
+            Expanded(child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: ink, letterSpacing: -0.2))),
+            if (action != null)
+              TextButton(
+                onPressed: onAction,
+                style: TextButton.styleFrom(
+                  foregroundColor: green,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(action!, style: const TextStyle(color: green, fontWeight: FontWeight.w700, fontSize: 13)),
+              ),
+          ],
+        ),
       );
 }
 
@@ -184,15 +505,17 @@ class EmptyPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
-        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(20)),
-        child: Column(children: [
-          Icon(icon, size: 31, color: const Color(0xFF9BA9A3)),
-          const SizedBox(height: 10),
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: ink)),
-          const SizedBox(height: 4),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: muted, fontSize: 13, height: 1.35)),
-        ]),
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(16)),
+        child: Column(
+          children: [
+            Icon(icon, size: 30, color: const Color(0xFF547968)),
+            const SizedBox(height: 8),
+            Text(title, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, color: ink, fontSize: 14.5)),
+            const SizedBox(height: 4),
+            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: muted, fontSize: 13, height: 1.4)),
+          ],
+        ),
       );
 }
 
@@ -218,46 +541,128 @@ class CalendarMonthView extends StatelessWidget {
     final leading = (first.weekday + 6) % 7;
     final days = DateTime(month.year, month.month + 1, 0).day;
     final cells = ((leading + days + 6) ~/ 7) * 7;
-    final title = DateFormat('MMMM yyyy', 'vi').format(month);
-    final weekDays = const ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    final todayKey = dayKey(DateTime.now());
+    final rawTitle = DateFormat('MMMM yyyy', 'vi').format(month);
+    final title = rawTitle.isEmpty ? rawTitle : rawTitle[0].toUpperCase() + rawTitle.substring(1);
+    const weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(15, 13, 15, 15),
-      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(20)),
-      child: Column(children: [
-        Row(children: [
-          IconButton(onPressed: onMonthChanged == null ? null : () => onMonthChanged!(DateTime(month.year, month.month - 1, 1)), icon: const Icon(Icons.chevron_left_rounded)),
-          Expanded(child: Text(title, textAlign: TextAlign.center, style: const TextStyle(color: ink, fontWeight: FontWeight.w800))),
-          IconButton(onPressed: onMonthChanged == null ? null : () => onMonthChanged!(DateTime(month.year, month.month + 1, 1)), icon: const Icon(Icons.chevron_right_rounded)),
-        ]),
-        Row(children: weekDays.map((day) => Expanded(child: Center(child: Padding(padding: const EdgeInsets.symmetric(vertical: 7), child: Text(day, style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700)))))).toList()),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: cells,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, mainAxisExtent: 47),
-          itemBuilder: (context, index) {
-            final day = index - leading + 1;
-            if (day < 1 || day > days) return const SizedBox.shrink();
-            final date = DateTime(month.year, month.month, day);
-            final key = dayKey(date);
-            final label = dayLabels[key];
-            final selected = selectedDate != null && dayKey(selectedDate!) == key;
-            return InkWell(
-              borderRadius: BorderRadius.circular(11),
-              onTap: onDateSelected == null ? null : () => onDateSelected!(date),
-              child: Container(
-                margin: const EdgeInsets.all(2),
-                decoration: BoxDecoration(color: selected ? mint : Colors.transparent, borderRadius: BorderRadius.circular(11)),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text('$day', style: TextStyle(color: selected ? green : ink, fontSize: 12, fontWeight: selected ? FontWeight.w800 : FontWeight.w500)),
-                  if (label != null)
-                    Text(label, maxLines: 1, overflow: TextOverflow.clip, style: TextStyle(color: selected ? green : muted, fontSize: 8, fontWeight: FontWeight.w700)),
-                ]),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: line),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              IconButton(
+                onPressed: onMonthChanged == null ? null : () => onMonthChanged!(DateTime(month.year, month.month - 1, 1)),
+                icon: const Icon(Icons.chevron_left_rounded, color: ink),
+                visualDensity: VisualDensity.compact,
               ),
-            );
-          },
-        ),
-      ]),
+              Expanded(
+                child: Text(title, textAlign: TextAlign.center, style: const TextStyle(color: ink, fontSize: 15, fontWeight: FontWeight.w800)),
+              ),
+              IconButton(
+                onPressed: onMonthChanged == null ? null : () => onMonthChanged!(DateTime(month.year, month.month + 1, 1)),
+                icon: const Icon(Icons.chevron_right_rounded, color: ink),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Row(
+            children: weekDays
+                .map((day) => Expanded(
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Text(day, style: const TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                    ))
+                .toList(),
+          ),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: cells,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 7,
+              mainAxisExtent: 56,
+              crossAxisSpacing: 4,
+              mainAxisSpacing: 4,
+            ),
+            itemBuilder: (context, index) {
+              final day = index - leading + 1;
+              if (day < 1 || day > days) return const SizedBox.shrink();
+              final date = DateTime(month.year, month.month, day);
+              final key = dayKey(date);
+              final label = dayLabels[key];
+              final isToday = key == todayKey;
+              final selected = selectedDate != null && dayKey(selectedDate!) == key;
+
+              return Material(
+                color: selected ? const Color(0xFFE7F3E7) : const Color(0xFFF8FAF7),
+                borderRadius: BorderRadius.circular(8),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: onDateSelected == null ? null : () => onDateSelected!(date),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: selected ? const Color(0xFF6AA47D) : const Color(0xFFE7EEE7)),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          width: 24,
+                          height: 24,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: isToday ? green : Colors.transparent,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            '$day',
+                            style: TextStyle(
+                              color: isToday ? Colors.white : ink,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (label != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE3EFE4),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                label,
+                                maxLines: 1,
+                                style: const TextStyle(color: Color(0xFF245740), fontSize: 10, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          )
+                        else
+                          const SizedBox(height: 14),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -270,13 +675,24 @@ class ErrorNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: const Color(0xFFFFF1EE), borderRadius: BorderRadius.circular(15)),
-        child: Row(children: [
-          const Icon(Icons.error_outline, color: red, size: 19),
-          const SizedBox(width: 9),
-          Expanded(child: Text(message, style: const TextStyle(color: Color(0xFF813C38), fontSize: 13))),
-          if (onRetry != null) TextButton(onPressed: onRetry, child: const Text('Thử lại')),
-        ]),
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: redBg,
+          border: Border.all(color: const Color(0xFFF3C5C6)),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.error_outline_rounded, color: red, size: 19),
+            const SizedBox(width: 9),
+            Expanded(child: Text(message, style: const TextStyle(color: Color(0xFF81282B), fontSize: 13.5, height: 1.35))),
+            if (onRetry != null)
+              TextButton(
+                onPressed: onRetry,
+                style: TextButton.styleFrom(foregroundColor: red, visualDensity: VisualDensity.compact),
+                child: const Text('Thử lại', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+          ],
+        ),
       );
 }

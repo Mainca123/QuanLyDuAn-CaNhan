@@ -48,11 +48,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _load() async {
     final project = widget.state.selectedProject;
     if (project == null) {
-      if (mounted) setState(() {
-        _summary = null;
-        _settlement = null;
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _summary = null;
+          _settlement = null;
+          _loading = false;
+        });
+      }
       return;
     }
     setState(() {
@@ -73,15 +75,19 @@ class _HomeScreenState extends State<HomeScreen> {
         _loading = false;
       });
     } on ApiException catch (error) {
-      if (mounted) setState(() {
-        _error = error.message;
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _error = error.message;
+          _loading = false;
+        });
+      }
     } catch (_) {
-      if (mounted) setState(() {
-        _error = 'Không thể tải dữ liệu công trình.';
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _error = 'Không thể tải dữ liệu công trình.';
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -94,6 +100,8 @@ class _HomeScreenState extends State<HomeScreen> {
         context: context,
         isScrollControlled: true,
         showDragHandle: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
         builder: (sheetContext) => _AddWorkersSheet(
           state: widget.state,
           project: project,
@@ -101,7 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onDone: () async {
             await widget.state.refreshProjects();
             widget.state.dataChanged();
-            if (mounted) Navigator.pop(sheetContext);
+            if (sheetContext.mounted) Navigator.pop(sheetContext);
           },
         ),
       );
@@ -115,6 +123,8 @@ class _HomeScreenState extends State<HomeScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (context) => _SettlementSheet(
         api: widget.state.api,
         project: project,
@@ -155,124 +165,201 @@ class _HomeScreenState extends State<HomeScreen> {
     if (project == null) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         children: [
-          const SizedBox(height: 40),
-          const EmptyPanel(title: 'Chưa có công trình', message: 'Kiểm tra kết nối hoặc tải lại danh sách công trình.', icon: Icons.domain_disabled_outlined),
-          const SizedBox(height: 12),
-          Center(child: FilledButton.icon(onPressed: _refreshProjects, icon: const Icon(Icons.refresh_rounded), label: const Text('Tải lại'))),
+          const SizedBox(height: 36),
+          const EmptyPanel(
+            title: 'Chưa có công trình',
+            message: 'Kiểm tra kết nối hoặc tải lại danh sách công trình.',
+            icon: Icons.domain_disabled_outlined,
+          ),
+          const SizedBox(height: 14),
+          Center(
+            child: FilledButton.icon(
+              onPressed: _refreshProjects,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Tải lại'),
+            ),
+          ),
         ],
       );
     }
+
     final summary = _summary;
     final stats = summary?.stats;
+
     return RefreshIndicator(
       onRefresh: _load,
       color: green,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: [
           ProjectBanner(state: widget.state, project: project),
           if (_error != null) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             ErrorNotice(message: _error!, onRetry: _load),
           ],
-          const SectionHeading('Tình hình công trình'),
+          const SizedBox(height: 14),
           if (_loading && summary == null)
-            const Padding(padding: EdgeInsets.symmetric(vertical: 26), child: Center(child: CircularProgressIndicator(color: green)))
-          else if (stats != null)
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.58,
-              children: [
-                KpiTile(label: 'Ngân sách', value: '${formatMoney(stats.budget)} đ', icon: Icons.account_balance_outlined, color: const Color(0xFF5576A9)),
-                KpiTile(label: 'Đã sử dụng', value: '${formatMoney(stats.spent)} đ', icon: Icons.trending_up_rounded, color: orange),
-                KpiTile(label: 'Số dư ngân sách', value: '${formatMoney(stats.balance)} đ', icon: Icons.savings_outlined),
-                KpiTile(label: 'Chi hộ chờ hoàn', value: '${formatMoney(stats.pending)} đ', icon: Icons.receipt_long_outlined, color: red),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 28), child: Center(child: CircularProgressIndicator(color: green)))
+          else if (stats != null) ...[
+            KpiGrid(
+              items: [
+                KpiCardData(
+                  label: 'Ngân sách',
+                  value: '${formatMoney(stats.budget)} đ',
+                  subtitle: 'Dự toán công trình',
+                  icon: Icons.account_balance_outlined,
+                  iconBg: blueBg,
+                  iconFg: blueFg,
+                ),
+                KpiCardData(
+                  label: 'Đã sử dụng',
+                  value: '${formatMoney(stats.spent)} đ',
+                  subtitle: 'Chi phí + tạm ứng',
+                  icon: Icons.trending_up_rounded,
+                  iconBg: amberBg,
+                  iconFg: amberFg,
+                ),
+                KpiCardData(
+                  label: 'Số dư ngân sách',
+                  value: '${formatMoney(stats.balance)} đ',
+                  subtitle: stats.balance < 0 ? 'Vượt dự toán' : 'Còn lại theo dự toán',
+                  icon: Icons.savings_outlined,
+                  iconBg: stats.balance < 0 ? redBg : mintBg,
+                  iconFg: stats.balance < 0 ? red : mintFg,
+                  valueColor: stats.balance < 0 ? red : ink,
+                ),
+                KpiCardData(
+                  label: 'Chi hộ chờ hoàn',
+                  value: '${formatMoney(stats.pending)} đ',
+                  subtitle: 'Chưa hoàn lại',
+                  icon: Icons.receipt_long_outlined,
+                  iconBg: stats.pending > 0 ? redBg : mintBg,
+                  iconFg: stats.pending > 0 ? red : mintFg,
+                  valueColor: stats.pending > 0 ? red : ink,
+                ),
               ],
-            )
-          else if (!_loading)
+            ),
+            const SizedBox(height: 14),
+            _BudgetAllocationPanel(stats: stats),
+          ] else if (!_loading)
             const EmptyPanel(title: 'Chưa có số liệu', message: 'Kéo xuống để tải lại dữ liệu công trình.'),
           if (!project.settled) ...[
-            const SectionHeading('Thao tác nhanh'),
-            Row(children: [
-              _QuickAction(icon: Icons.person_add_alt_1_rounded, label: 'Thêm người', onTap: () => _openAddWorkers(project)),
-              const SizedBox(width: 9),
-              _QuickAction(icon: Icons.fact_check_outlined, label: 'Chấm công', onTap: () => widget.onNavigate(2)),
-              const SizedBox(width: 9),
-              _QuickAction(icon: Icons.add_card_rounded, label: 'Ghi chi phí', onTap: () => widget.onNavigate(3)),
-            ]),
+            const SizedBox(height: 14),
+            WebPanel(
+              title: 'Thao tác nhanh',
+              subtitle: 'Ghi nhận công việc hàng ngày tại công trình',
+              icon: Icons.bolt_rounded,
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () => widget.onNavigate(2),
+                          icon: const Icon(Icons.fact_check_outlined, size: 18),
+                          label: const Text('Chấm công', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () => widget.onNavigate(3),
+                          icon: const Icon(Icons.add_card_rounded, size: 18, color: green),
+                          label: const Text('Ghi chi phí', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 9),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _openAddWorkers(project),
+                      icon: const Icon(Icons.person_add_alt_1_outlined, size: 18, color: green),
+                      label: const Text('Thêm nhân công vào công trình'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
-          const SectionHeading('Nhân công & quyết toán'),
-          _ActionCard(
-            icon: Icons.groups_2_outlined,
-            eyebrow: 'NHÂN LỰC',
-            title: 'Thêm nhân công vào công trình',
-            subtitle: 'Chọn người trong danh sách hoặc tạo hồ sơ mới.',
-            actionLabel: 'Thêm nhân công',
-            onTap: project.settled ? null : () => _openAddWorkers(project),
-            disabledLabel: 'Công trình đã chốt',
-          ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           if (!project.settled)
-            _ActionCard(
+            WebPanel(
+              title: 'Quyết toán công trình',
+              subtitle: _ratesConfigured
+                  ? 'Bước 1 đã xong · Sẵn sàng chốt quyết toán'
+                  : 'Nhập đơn giá công nhật trước khi chốt quyết toán',
               icon: Icons.calculate_outlined,
-              eyebrow: 'BƯỚC 1 / 2',
-              title: 'Thiết lập đơn giá công nhật',
-              subtitle: _ratesConfigured ? 'Đã lưu đơn giá. Tiếp tục chốt quyết toán ở bước 2.' : 'Đối chiếu số công và nhập đơn giá theo ngày.',
-              actionLabel: _ratesConfigured ? 'Cập nhật đơn giá' : 'Thiết lập đơn giá',
-              onTap: () => _openSettlement(project),
+              trailing: StatusPill.amber(_ratesConfigured ? 'Bước 2/2' : 'Bước 1/2'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => _openSettlement(project),
+                    icon: const Icon(Icons.edit_note_rounded, size: 19, color: green),
+                    label: Text(_ratesConfigured ? 'Cập nhật đơn giá công nhật' : 'Bước 1 · Nhập đơn giá công nhật'),
+                  ),
+                  if (_ratesConfigured) ...[
+                    const SizedBox(height: 9),
+                    FilledButton.icon(
+                      onPressed: () => _openSettlement(project, startAtFinalStep: true),
+                      style: FilledButton.styleFrom(backgroundColor: orange),
+                      icon: const Icon(Icons.verified_outlined, size: 18),
+                      label: const Text('Bước 2 · Chốt quyết toán'),
+                    ),
+                  ],
+                ],
+              ),
             )
           else
-            _PayrollCard(
+            _PayrollPanel(
+              settledAt: project.settledAt,
               rows: _settlement?.rows ?? const [],
               onToggle: (row) => _togglePaid(project, row),
             ),
-          if (!project.settled && _ratesConfigured) ...[
-            const SizedBox(height: 10),
-            _ActionCard(
-              icon: Icons.verified_outlined,
-              eyebrow: 'BƯỚC 2 / 2',
-              title: 'Chốt quyết toán công trình',
-              subtitle: 'Khóa chấm công và chi phí, mở bảng theo dõi trả lương.',
-              actionLabel: 'Chốt quyết toán',
-              tone: orange,
-              onTap: () => _openSettlement(project, startAtFinalStep: true),
-              finalize: true,
-            ),
-          ],
-          if (project.settled) ...[
-            const SizedBox(height: 10),
-            _ActionCard(
-              icon: Icons.lock_outline_rounded,
-              eyebrow: 'ĐÃ HOÀN TẤT',
-              title: 'Công trình đã quyết toán',
-              subtitle: project.settledAt.isEmpty ? 'Theo dõi tiến độ thanh toán lương bên dưới.' : 'Ngày chốt ${formatDate(project.settledAt)} · Theo dõi tiến độ thanh toán lương bên dưới.',
-              actionLabel: 'Đã khóa dữ liệu',
-              disabledLabel: 'Chỉ xem',
-            ),
-          ],
           if (summary != null && summary.shifts.isNotEmpty) ...[
-            const SectionHeading('Gần đây'),
-            ...summary.shifts.take(3).map((shift) {
-              final matchingRows = _settlement?.rows.where((row) => row.worker.id == shift.workerId).toList() ?? const <SettlementRow>[];
-              final worker = matchingRows.isEmpty ? null : matchingRows.first.worker.name;
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(15)),
-                child: Row(children: [
-                  const Icon(Icons.event_available_outlined, color: green, size: 18),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(worker ?? 'Bản ghi chấm công', style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 13))),
-                  Text('${formatUnits(shift.units)} công · ${shortDate(shift.workDate)}', style: const TextStyle(color: muted, fontSize: 11)),
-                ]),
-              );
-            }),
+            const SizedBox(height: 14),
+            WebPanel(
+              title: 'Chấm công gần đây',
+              icon: Icons.event_available_outlined,
+              trailing: TextButton(
+                onPressed: () => widget.onNavigate(2),
+                style: TextButton.styleFrom(foregroundColor: green, visualDensity: VisualDensity.compact),
+                child: const Text('Xem tất cả', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Column(
+                children: summary.shifts.take(4).toList().asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final shift = entry.value;
+                  final matchingRows = _settlement?.rows.where((row) => row.worker.id == shift.workerId).toList() ?? const <SettlementRow>[];
+                  final workerName = matchingRows.isEmpty ? 'Nhân công' : matchingRows.first.worker.name;
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
+                    child: Row(
+                      children: [
+                        AvatarBadge(name: workerName, index: idx, size: 34),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(workerName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 14)),
+                              Text(formatDate(shift.workDate), style: const TextStyle(color: muted, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        StatusPill(label: '${formatUnits(shift.units)} công'),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
           ],
         ],
       ),
@@ -280,125 +367,142 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({required this.icon, required this.label, required this.onTap});
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
+class _BudgetAllocationPanel extends StatelessWidget {
+  const _BudgetAllocationPanel({required this.stats});
+  final ProjectStats stats;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(15),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 7),
-            decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(15)),
-            child: Column(children: [Icon(icon, color: green, size: 20), const SizedBox(height: 5), Text(label, maxLines: 1, style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 10))],),
+  Widget build(BuildContext context) {
+    final budget = stats.budget > 0 ? stats.budget : 1;
+    final usedPct = ((stats.spent / budget) * 100).round();
+    final expenseRatio = (stats.expenses / budget).clamp(0.0, 1.0);
+    final advanceRatio = (stats.advances / budget).clamp(0.0, (1.0 - expenseRatio).clamp(0.0, 1.0));
+    final remainRatio = (1.0 - expenseRatio - advanceRatio).clamp(0.0, 1.0);
+    final overBudget = stats.spent > stats.budget && stats.budget > 0;
+
+    return WebPanel(
+      title: 'Phân bổ ngân sách',
+      subtitle: overBudget ? 'Đã vượt ngân sách dự kiến' : 'Đã dùng $usedPct% dự toán',
+      icon: Icons.pie_chart_outline_rounded,
+      trailing: overBudget ? StatusPill.danger('$usedPct%') : StatusPill(label: '$usedPct%'),
+      child: Column(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox(
+              height: 10,
+              child: Row(
+                children: [
+                  if (expenseRatio > 0)
+                    Expanded(flex: (expenseRatio * 1000).round().clamp(1, 1000), child: Container(color: const Color(0xFF328061))),
+                  if (advanceRatio > 0)
+                    Expanded(flex: (advanceRatio * 1000).round().clamp(1, 1000), child: Container(color: const Color(0xFFE7B760))),
+                  if (remainRatio > 0)
+                    Expanded(flex: (remainRatio * 1000).round().clamp(1, 1000), child: Container(color: const Color(0xFFCDDFD0))),
+                ],
+              ),
+            ),
           ),
-        ),
-      );
+          const SizedBox(height: 12),
+          _LegendLine(color: const Color(0xFF328061), label: 'Chi phí thực tế', value: '${formatMoney(stats.expenses)} đ'),
+          const SizedBox(height: 6),
+          _LegendLine(color: const Color(0xFFE7B760), label: 'Tạm ứng nhân công', value: '${formatMoney(stats.advances)} đ'),
+          const SizedBox(height: 6),
+          _LegendLine(color: const Color(0xFFCDDFD0), label: 'Ngân sách còn lại', value: '${formatMoney(stats.balance)} đ', negative: stats.balance < 0),
+        ],
+      ),
+    );
+  }
 }
 
-class _ActionCard extends StatelessWidget {
-  const _ActionCard({
-    required this.icon,
-    required this.eyebrow,
-    required this.title,
-    required this.subtitle,
-    required this.actionLabel,
-    this.onTap,
-    this.disabledLabel,
-    this.tone = green,
-    this.finalize = false,
-  });
-
-  final IconData icon;
-  final String eyebrow;
-  final String title;
-  final String subtitle;
-  final String actionLabel;
-  final VoidCallback? onTap;
-  final String? disabledLabel;
-  final Color tone;
-  final bool finalize;
+class _LegendLine extends StatelessWidget {
+  const _LegendLine({required this.color, required this.label, required this.value, this.negative = false});
+  final Color color;
+  final String label;
+  final String value;
+  final bool negative;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(19)),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(width: 42, height: 42, decoration: BoxDecoration(color: tone.withOpacity(.11), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: tone, size: 21)),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(eyebrow, style: TextStyle(color: tone, fontSize: 9, letterSpacing: .9, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(title, style: const TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(subtitle, style: const TextStyle(color: muted, fontSize: 12, height: 1.35)),
-            const SizedBox(height: 11),
-            if (onTap != null)
-              SizedBox(
-                height: 37,
-                child: FilledButton.tonal(
-                  onPressed: onTap,
-                  style: FilledButton.styleFrom(backgroundColor: tone.withOpacity(.1), foregroundColor: tone, padding: const EdgeInsets.symmetric(horizontal: 13), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11))),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(finalize ? 'Bước 2 · $actionLabel' : actionLabel, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.arrow_forward_rounded, size: 14),
-                  ]),
-                ),
-              )
-            else
-              Text(disabledLabel ?? actionLabel, style: const TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w700)),
-          ])),
-        ]),
+  Widget build(BuildContext context) => Row(
+        children: [
+          Container(width: 10, height: 10, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3))),
+          const SizedBox(width: 8),
+          Expanded(child: Text(label, style: const TextStyle(color: muted, fontSize: 13))),
+          Text(value, style: TextStyle(color: negative ? red : ink, fontSize: 13.5, fontWeight: FontWeight.w700)),
+        ],
       );
 }
 
-class _PayrollCard extends StatelessWidget {
-  const _PayrollCard({required this.rows, required this.onToggle});
+class _PayrollPanel extends StatelessWidget {
+  const _PayrollPanel({required this.settledAt, required this.rows, required this.onToggle});
+  final String settledAt;
   final List<SettlementRow> rows;
   final ValueChanged<SettlementRow> onToggle;
 
   @override
   Widget build(BuildContext context) {
     final unpaid = rows.where((row) => !row.salaryPaid).length;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: line), borderRadius: BorderRadius.circular(19)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(width: 42, height: 42, decoration: BoxDecoration(color: mint, borderRadius: BorderRadius.circular(14)), child: const Icon(Icons.payments_outlined, color: green)),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('BƯỚC 2 / 2 · BẢNG LƯƠNG', style: TextStyle(color: green, fontSize: 9, letterSpacing: .8, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(unpaid == 0 ? 'Đã thanh toán đủ' : 'Còn $unpaid người chưa nhận', style: const TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w800)),
-          ])),
-        ]),
-        if (rows.isEmpty) ...[
-          const SizedBox(height: 14),
-          const Text('Chưa có công, tạm ứng hoặc khoản chi hộ cần quyết toán.', style: TextStyle(color: muted, fontSize: 12)),
-        ] else ...[
-          const SizedBox(height: 10),
-          ...rows.map((row) => Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(children: [
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(row.worker.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 12)),
-                    Text('${formatUnits(row.units)} công · ${formatMoney(row.net)} đ thực nhận', style: const TextStyle(color: muted, fontSize: 10)),
-                  ])),
-                  TextButton(
-                    onPressed: () => onToggle(row),
-                    style: TextButton.styleFrom(foregroundColor: row.salaryPaid ? green : orange, visualDensity: VisualDensity.compact),
-                    child: Text(row.salaryPaid ? 'Đã trả' : 'Đánh dấu đã trả', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800)),
+    return WebPanel(
+      title: 'Bảng trả lương',
+      subtitle: settledAt.isEmpty ? 'Công trình đã quyết toán' : 'Đã chốt ngày ${formatDate(settledAt)}',
+      icon: Icons.payments_outlined,
+      trailing: unpaid == 0 ? const StatusPill(label: 'Đã trả đủ') : StatusPill.amber('Còn $unpaid người'),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: rows.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.fromLTRB(14, 6, 14, 14),
+              child: Text('Chưa có công, tạm ứng hoặc khoản chi hộ cần quyết toán.', style: TextStyle(color: muted, fontSize: 13)),
+            )
+          : Column(
+              children: rows.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final row = entry.value;
+                return Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
+                  child: Row(
+                    children: [
+                      AvatarBadge(name: row.worker.name, index: idx, size: 36),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(row.worker.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 14)),
+                            const SizedBox(height: 2),
+                            Text('${formatUnits(row.units)} công · Thực nhận ${formatMoney(row.net)} đ', style: const TextStyle(color: muted, fontSize: 12)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      row.salaryPaid
+                          ? OutlinedButton(
+                              onPressed: () => onToggle(row),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: green,
+                                side: const BorderSide(color: Color(0xFFBFD8C6)),
+                                backgroundColor: mint,
+                                minimumSize: const Size(0, 34),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                              ),
+                              child: const Text('Đã trả'),
+                            )
+                          : FilledButton(
+                              onPressed: () => onToggle(row),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: green,
+                                minimumSize: const Size(0, 34),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                              ),
+                              child: const Text('Trả lương'),
+                            ),
+                    ],
                   ),
-                ]),
-              )),
-        ],
-      ]),
+                );
+              }).toList(),
+            ),
     );
   }
 }
@@ -421,12 +525,18 @@ class _AddWorkersSheetState extends State<_AddWorkersSheet> {
 
   Future<void> _addSelected() async {
     if (_selected.isEmpty) return;
-    setState(() { _saving = true; _error = null; });
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       await widget.state.api.addWorkersToProject(widget.project.id, _selected.toList());
       await widget.onDone();
     } on ApiException catch (error) {
-      setState(() { _error = error.message; _saving = false; });
+      setState(() {
+        _error = error.message;
+        _saving = false;
+      });
     }
   }
 
@@ -437,20 +547,35 @@ class _AddWorkersSheetState extends State<_AddWorkersSheet> {
     final shouldCreate = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Tạo hồ sơ nhân công'),
-        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Họ và tên *')),
-          const SizedBox(height: 10),
-          TextField(controller: role, decoration: const InputDecoration(labelText: 'Công việc')),
-          const SizedBox(height: 10),
-          TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Số điện thoại')),
-        ])),
-        actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Tạo'))],
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Tạo hồ sơ nhân công', style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 18)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Họ và tên *')),
+              const SizedBox(height: 10),
+              TextField(controller: role, decoration: const InputDecoration(labelText: 'Vai trò / nghề')),
+              const SizedBox(height: 10),
+              TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Số điện thoại')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Lưu')),
+        ],
       ),
     );
-    if (shouldCreate != true) return;
+    if (shouldCreate != true || name.text.trim().isEmpty) return;
     try {
-      await widget.state.api.createWorker(name: name.text.trim(), role: role.text.trim(), phone: phone.text.trim(), projectId: widget.project.id);
+      await widget.state.api.createWorker(
+        name: name.text.trim(),
+        role: role.text.trim(),
+        phone: phone.text.trim(),
+        projectId: widget.project.id,
+      );
       await widget.onDone();
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -460,43 +585,62 @@ class _AddWorkersSheetState extends State<_AddWorkersSheet> {
   @override
   Widget build(BuildContext context) => SafeArea(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Thêm nhân công', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: ink, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            const Text('Chọn hồ sơ chưa được thêm vào công trình này.', style: TextStyle(color: muted, fontSize: 12)),
-            if (_error != null) ...[const SizedBox(height: 10), ErrorNotice(message: _error!)],
-            const SizedBox(height: 10),
-            if (widget.available.isEmpty)
-              const EmptyPanel(title: 'Danh sách đã được cập nhật', message: 'Bạn có thể tạo hồ sơ nhân công mới bên dưới.')
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 280),
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: widget.available.length,
-                  itemBuilder: (context, index) {
-                    final worker = widget.available[index];
-                    final selected = _selected.contains(worker.id);
-                    return CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: selected,
-                      activeColor: green,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      title: Text(worker.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                      subtitle: Text(worker.role.isEmpty ? worker.phone : worker.role, style: const TextStyle(color: muted, fontSize: 11)),
-                      onChanged: (value) => setState(() => value == true ? _selected.add(worker.id) : _selected.remove(worker.id)),
-                    );
-                  },
+          padding: EdgeInsets.fromLTRB(18, 0, 18, 20 + MediaQuery.viewInsetsOf(context).bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Thêm nhân công', style: TextStyle(color: ink, fontSize: 19, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              const Text('Chọn nhân công có sẵn hoặc tạo hồ sơ mới.', style: TextStyle(color: muted, fontSize: 13)),
+              if (_error != null) ...[const SizedBox(height: 10), ErrorNotice(message: _error!)],
+              const SizedBox(height: 12),
+              if (widget.available.isEmpty)
+                const EmptyPanel(title: 'Tất cả nhân công đã có trong công trình', message: 'Bạn có thể tạo thêm hồ sơ nhân công mới bên dưới.')
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: widget.available.length,
+                    itemBuilder: (context, index) {
+                      final worker = widget.available[index];
+                      final selected = _selected.contains(worker.id);
+                      return CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: selected,
+                        activeColor: green,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(worker.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 14)),
+                        subtitle: Text(worker.role.isEmpty ? worker.phone : worker.role, style: const TextStyle(color: muted, fontSize: 12)),
+                        onChanged: (value) => setState(() => value == true ? _selected.add(worker.id) : _selected.remove(worker.id)),
+                      );
+                    },
+                  ),
                 ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _saving ? null : _createNew,
+                      icon: const Icon(Icons.person_add_alt_1_outlined, size: 18, color: green),
+                      label: const Text('Tạo mới'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _saving || _selected.isEmpty ? null : _addSelected,
+                      child: _saving
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : Text('Thêm (${_selected.length})'),
+                    ),
+                  ),
+                ],
               ),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: OutlinedButton.icon(onPressed: _saving ? null : _createNew, icon: const Icon(Icons.person_add_alt_1), label: const Text('Tạo hồ sơ'))),
-              const SizedBox(width: 10),
-              Expanded(child: FilledButton(onPressed: _saving || _selected.isEmpty ? null : _addSelected, child: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text('Thêm ${_selected.length} người'))),
-            ]),
-          ]),
+            ],
+          ),
         ),
       );
 }
@@ -538,7 +682,7 @@ class _SettlementSheetState extends State<_SettlementSheet> {
   List<Map<String, dynamic>> _payload() => (widget.settlement?.rows ?? const <SettlementRow>[])
       .map((row) => <String, dynamic>{
             'workerId': row.worker.id,
-            'dailyRate': int.tryParse(_rates[row.worker.id]?.text.replaceAll('.', '').replaceAll(',', '').trim() ?? '') ?? 0,
+            'dailyRate': int.tryParse(_rates[row.worker.id]?.text.replaceAll(RegExp(r'[^0-9]'), '') ?? '') ?? 0,
           })
       .toList();
 
@@ -547,73 +691,136 @@ class _SettlementSheetState extends State<_SettlementSheet> {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Chốt quyết toán?'),
-          content: const Text('Sau khi chốt, chấm công và ghi chi phí của công trình sẽ bị khóa. Bạn có thể theo dõi và đánh dấu thanh toán lương.'),
-          actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Kiểm tra lại')), FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Chốt công trình'))],
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Chốt quyết toán công trình?', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+          content: const Text(
+            'Sau khi chốt, chấm công và sổ chi phí của công trình sẽ bị khóa. Bạn vẫn có thể theo dõi và đánh dấu đã trả lương.',
+            style: TextStyle(color: muted, fontSize: 14, height: 1.4),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Kiểm tra lại')),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(backgroundColor: orange),
+              child: const Text('Chốt công trình'),
+            ),
+          ],
         ),
       );
       if (confirm != true) return;
     }
-    setState(() { _saving = true; _error = null; });
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       await widget.api.saveSettlement(widget.project.id, _payload(), markSettled: finalize);
-      if (finalize) {
-        if (mounted) Navigator.pop(context, true);
-      } else {
-        if (mounted) Navigator.pop(context, true);
-      }
+      if (mounted) Navigator.pop(context, true);
     } on ApiException catch (error) {
-      setState(() { _error = error.message; _saving = false; });
+      setState(() {
+        _error = error.message;
+        _saving = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) => SafeArea(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Quyết toán nhân công', style: Theme.of(context).textTheme.titleLarge?.copyWith(color: ink, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 5),
-            Text(widget.startAtFinalStep ? 'Đơn giá đã lưu. Xác nhận chốt để khóa chấm công và chi phí.' : 'Bước 1: nhập đơn giá ngày công và lưu trước khi chốt.', style: const TextStyle(color: muted, fontSize: 12)),
-            if (_error != null) ...[const SizedBox(height: 10), ErrorNotice(message: _error!)],
-            const SizedBox(height: 12),
-            if (_rates.isEmpty)
-              const EmptyPanel(title: 'Chưa có dữ liệu cần quyết toán', message: 'Công trình chưa có nhân công phát sinh công, tạm ứng hoặc khoản chi hộ.')
-            else
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 320),
-                child: ListView(
-                  shrinkWrap: true,
-                  children: (widget.settlement?.rows ?? const <SettlementRow>[]).map((row) => Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(color: canvas, borderRadius: BorderRadius.circular(15)),
-                        child: Row(children: [
-                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(row.worker.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 13)),
-                            Text('${formatUnits(row.units)} công · ${formatMoney(row.advances)} đ tạm ứng', style: const TextStyle(color: muted, fontSize: 10)),
-                          ])),
-                          SizedBox(width: 122, child: TextField(
-                            controller: _rates[row.worker.id],
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Đơn giá / ngày', suffixText: 'đ', isDense: true),
-                          )),
-                        ]),
-                      )).toList(),
-                ),
+          padding: EdgeInsets.fromLTRB(18, 0, 18, 20 + MediaQuery.viewInsetsOf(context).bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Quyết toán nhân công', style: TextStyle(color: ink, fontSize: 19, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(
+                widget.startAtFinalStep
+                    ? 'Đơn giá đã lưu. Xác nhận chốt để khóa chấm công và chi phí.'
+                    : 'Bước 1: nhập đơn giá ngày công và lưu trước khi chốt.',
+                style: const TextStyle(color: muted, fontSize: 13),
               ),
-            const SizedBox(height: 12),
-            if (_rates.isNotEmpty)
-              SizedBox(width: double.infinity, height: 48, child: FilledButton(onPressed: _saving ? null : () => _saveRates(finalize: false), child: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : Text(_saved ? 'Lưu lại đơn giá' : 'Bước 1 · Lưu đơn giá'))),
-            if (_rates.isEmpty) ...[
-              const SizedBox(height: 10),
-              SizedBox(width: double.infinity, height: 48, child: OutlinedButton.icon(onPressed: _saving ? null : () => _saveRates(finalize: true), icon: const Icon(Icons.lock_outline), label: const Text('Chốt công trình không phát sinh'))),
+              if (_error != null) ...[const SizedBox(height: 10), ErrorNotice(message: _error!)],
+              const SizedBox(height: 12),
+              if (_rates.isEmpty)
+                const EmptyPanel(
+                  title: 'Chưa có dữ liệu cần quyết toán',
+                  message: 'Công trình chưa có nhân công phát sinh công, tạm ứng hoặc khoản chi hộ.',
+                )
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 320),
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: (widget.settlement?.rows ?? const <SettlementRow>[])
+                        .map((row) => Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(color: canvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: line)),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(row.worker.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14)),
+                                        const SizedBox(height: 2),
+                                        Text('${formatUnits(row.units)} công · Ứng ${formatMoney(row.advances)} đ', style: const TextStyle(color: muted, fontSize: 12)),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  SizedBox(
+                                    width: 124,
+                                    child: TextField(
+                                      controller: _rates[row.worker.id],
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(labelText: 'Đơn giá/ngày', suffixText: 'đ', isDense: true),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ))
+                        .toList(),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              if (_rates.isNotEmpty)
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _saving ? null : () => _saveRates(finalize: false),
+                    child: _saving
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : Text(_saved ? 'Lưu lại đơn giá' : 'Bước 1 · Lưu đơn giá'),
+                  ),
+                ),
+              if (_rates.isEmpty) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _saving ? null : () => _saveRates(finalize: true),
+                    icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                    label: const Text('Chốt công trình không phát sinh'),
+                  ),
+                ),
+              ],
+              if (_saved && _rates.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: _saving ? null : () => _saveRates(finalize: true),
+                    style: FilledButton.styleFrom(backgroundColor: orange),
+                    icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                    label: const Text('Bước 2 · Chốt quyết toán'),
+                  ),
+                ),
+              ],
             ],
-            if (_saved && _rates.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              SizedBox(width: double.infinity, height: 48, child: OutlinedButton.icon(onPressed: _saving ? null : () => _saveRates(finalize: true), icon: const Icon(Icons.lock_outline), label: const Text('Bước 2 · Chốt quyết toán'))),
-            ],
-          ]),
+          ),
         ),
       );
 }

@@ -73,6 +73,8 @@ export interface ProjectStats {
   advances: number;
   reimbursed: number;
   pending: number;
+  laborCost?: number;
+  laborRemaining?: number;
   spent: number;
   balance: number;
   available: number;

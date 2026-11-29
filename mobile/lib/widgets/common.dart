@@ -80,6 +80,100 @@ class ThousandsSeparatorInputFormatter extends TextInputFormatter {
   }
 }
 
+bool isValidVNPhone(String raw) {
+  final cleaned = raw.replaceAll(RegExp(r'[\s.-]'), '').replaceFirst(RegExp(r'^\+84'), '0');
+  return RegExp(r'^(0(3|5|7|8|9)\d{8}|02\d{9})$').hasMatch(cleaned);
+}
+
+class StartEarlyBanner extends StatelessWidget {
+  const StartEarlyBanner({super.key, required this.project, required this.state});
+  final Project project;
+  final AppState state;
+
+  Future<void> _confirmStart(BuildContext context) async {
+    final today = DateTime.now();
+    final todayStr = dayKey(today);
+    final plannedStart = DateTime.tryParse(project.startDate);
+    String message = 'Cập nhật ngày khởi công sang hôm nay (${formatDate(todayStr)})?';
+    if (plannedStart != null && project.endDate.isNotEmpty) {
+      final plannedEnd = DateTime.tryParse(project.endDate);
+      if (plannedEnd != null) {
+        final diff = DateTime(today.year, today.month, today.day).difference(plannedStart);
+        final shiftedEnd = plannedEnd.add(diff);
+        message = 'Cập nhật ngày khởi công sang hôm nay (${formatDate(todayStr)}) và tự động dời ngày kết thúc dự kiến sang ${formatDate(dayKey(shiftedEnd))}?';
+      }
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Khởi công dự án sớm?', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+        content: Text(message, style: const TextStyle(color: muted, fontSize: 14, height: 1.4)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Khởi công ngay')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await state.api.startProjectEarly(project.id);
+      await state.refreshProjects();
+      state.dataChanged();
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã khởi công dự án và cập nhật mốc thời gian.'), behavior: SnackBarBehavior.floating),
+        );
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final todayStr = dayKey(DateTime.now());
+    if (project.settled || project.startDate.isEmpty || project.startDate.compareTo(todayStr) <= 0) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7E6),
+        border: Border.all(color: const Color(0xFFEFD097)),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Chưa đến ngày khởi công (${formatDate(project.startDate)})',
+            style: const TextStyle(color: Color(0xFF7A4F0C), fontWeight: FontWeight.w800, fontSize: 13.5),
+          ),
+          const SizedBox(height: 3),
+          const Text(
+            'Không thể chấm công trước ngày khởi công. Bấm bên dưới để khởi công sớm.',
+            style: TextStyle(color: Color(0xFF8A6121), fontSize: 12.5, height: 1.35),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _confirmStart(context),
+              icon: const Icon(Icons.play_arrow_rounded, size: 18),
+              label: const Text('Khởi công ngay'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class SelectProjectPrompt extends StatelessWidget {
   const SelectProjectPrompt({super.key, required this.state});
   final AppState state;

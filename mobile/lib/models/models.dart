@@ -236,6 +236,8 @@ class ProjectStats {
     required this.advances,
     required this.reimbursed,
     required this.pending,
+    this.laborCost = 0,
+    this.laborRemaining = 0,
     required this.spent,
     required this.balance,
     required this.available,
@@ -248,6 +250,8 @@ class ProjectStats {
   final int advances;
   final int reimbursed;
   final int pending;
+  final int laborCost;
+  final int laborRemaining;
   final int spent;
   final int balance;
   final int available;
@@ -262,6 +266,8 @@ class ProjectStats {
       advances: intValue(data['advances']),
       reimbursed: intValue(data['reimbursed']),
       pending: intValue(data['pending']),
+      laborCost: intValue(data['laborCost']),
+      laborRemaining: intValue(data['laborRemaining']),
       spent: intValue(data['spent']),
       balance: intValue(data['balance']),
       available: intValue(data['available']),
@@ -297,6 +303,7 @@ class WorkerProjectSummary {
     required this.settled,
     required this.settledAt,
     required this.units,
+    this.dailyRate = 0,
   });
 
   final String id;
@@ -304,6 +311,7 @@ class WorkerProjectSummary {
   final bool settled;
   final String settledAt;
   final double units;
+  final int dailyRate;
 
   factory WorkerProjectSummary.fromJson(dynamic json) {
     final data = asJsonMap(json);
@@ -313,6 +321,7 @@ class WorkerProjectSummary {
       settled: boolValue(data['settled']),
       settledAt: stringValue(data['settledAt']),
       units: doubleValue(data['units']),
+      dailyRate: intValue(data['dailyRate']),
     );
   }
 }

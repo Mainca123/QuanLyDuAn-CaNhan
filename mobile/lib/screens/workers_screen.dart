@@ -92,6 +92,7 @@ class _WorkersScreenState extends State<WorkersScreen> {
     final phone = TextEditingController();
     final picker = ImagePicker();
     XFile? pickedAvatar;
+    final errors = <String, String>{};
 
     final ok = await showDialog<bool>(
       context: context,
@@ -141,17 +142,52 @@ class _WorkersScreenState extends State<WorkersScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Họ và tên *')),
+                TextField(
+                  controller: name,
+                  textCapitalization: TextCapitalization.words,
+                  onChanged: (_) => setDialogState(() => errors.remove('name')),
+                  decoration: InputDecoration(labelText: 'Họ và tên *', errorText: errors['name']),
+                ),
                 const SizedBox(height: 10),
-                TextField(controller: role, decoration: const InputDecoration(labelText: 'Vai trò / nghề')),
+                TextField(
+                  controller: role,
+                  onChanged: (_) => setDialogState(() => errors.remove('role')),
+                  decoration: InputDecoration(labelText: 'Vai trò / nghề *', errorText: errors['role']),
+                ),
                 const SizedBox(height: 10),
-                TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Số điện thoại')),
+                TextField(
+                  controller: phone,
+                  keyboardType: TextInputType.phone,
+                  onChanged: (_) => setDialogState(() => errors.remove('phone')),
+                  decoration: InputDecoration(labelText: 'Số điện thoại *', hintText: '09xx...', errorText: errors['phone']),
+                ),
               ],
             ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Lưu')),
+            FilledButton(
+              onPressed: () {
+                final next = <String, String>{};
+                if (name.text.trim().isEmpty) next['name'] = 'Không được bỏ trống';
+                if (role.text.trim().isEmpty) next['role'] = 'Không được bỏ trống';
+                if (phone.text.trim().isEmpty) {
+                  next['phone'] = 'Không được bỏ trống';
+                } else if (!isValidVNPhone(phone.text.trim())) {
+                  next['phone'] = 'SĐT không hợp lệ (10 số 03/05/07/08/09)';
+                }
+                if (next.isNotEmpty) {
+                  setDialogState(() {
+                    errors
+                      ..clear()
+                      ..addAll(next);
+                  });
+                  return;
+                }
+                Navigator.pop(context, true);
+              },
+              child: const Text('Lưu'),
+            ),
           ],
         ),
       ),
@@ -191,7 +227,7 @@ class _WorkersScreenState extends State<WorkersScreen> {
         showDragHandle: true,
         backgroundColor: Colors.white,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-        builder: (context) => _WorkerDetailSheet(detail: detail),
+        builder: (context) => _WorkerDetailSheet(state: widget.state, detail: detail),
       );
     } on ApiException catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
@@ -340,7 +376,8 @@ class _ProjectFilterChip extends StatelessWidget {
 }
 
 class _WorkerDetailSheet extends StatefulWidget {
-  const _WorkerDetailSheet({required this.detail});
+  const _WorkerDetailSheet({required this.state, required this.detail});
+  final AppState state;
   final WorkerDetail detail;
 
   @override
@@ -350,6 +387,8 @@ class _WorkerDetailSheet extends StatefulWidget {
 class _WorkerDetailSheetState extends State<_WorkerDetailSheet> {
   late DateTime _month;
   DateTime? _selectedDate;
+  final Map<String, TextEditingController> _rateCtrls = {};
+  final Set<String> _savingProjects = {};
 
   @override
   void initState() {
@@ -357,6 +396,39 @@ class _WorkerDetailSheetState extends State<_WorkerDetailSheet> {
     final now = DateTime.now();
     _month = DateTime(now.year, now.month, 1);
     _selectedDate = DateTime(now.year, now.month, now.day);
+    for (final p in widget.detail.projects) {
+      _rateCtrls[p.id] = TextEditingController(
+        text: p.dailyRate > 0 ? ThousandsSeparatorInputFormatter.formatDigits('${p.dailyRate}') : '',
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _rateCtrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _saveRate(WorkerProjectSummary project) async {
+    final rate = int.tryParse(_rateCtrls[project.id]?.text.replaceAll(RegExp(r'[^0-9]'), '') ?? '') ?? 0;
+    setState(() => _savingProjects.add(project.id));
+    try {
+      await widget.state.api.updateWorkerProjectRate(project.id, widget.detail.worker.id, rate);
+      widget.state.dataChanged();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Đã lưu mức công ${formatMoney(rate)} đ/ngày cho ${widget.detail.worker.name}.'), behavior: SnackBarBehavior.floating),
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message), behavior: SnackBarBehavior.floating));
+      }
+    } finally {
+      if (mounted) setState(() => _savingProjects.remove(project.id));
+    }
   }
 
   @override
@@ -405,24 +477,56 @@ class _WorkerDetailSheetState extends State<_WorkerDetailSheet> {
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(color: canvas, border: Border.all(color: line), borderRadius: BorderRadius.circular(12)),
-                  child: Row(
+                  child: Column(
                     children: [
-                      Icon(project.settled ? Icons.verified_outlined : Icons.apartment_rounded, color: project.settled ? muted : green, size: 20),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      Row(
+                        children: [
+                          Icon(project.settled ? Icons.verified_outlined : Icons.apartment_rounded, color: project.settled ? muted : green, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w700)),
+                                Text(
+                                  project.settled ? 'Đã quyết toán${project.settledAt.isEmpty ? '' : ' · ${formatDate(project.settledAt)}'}' : 'Đang thi công',
+                                  style: const TextStyle(color: muted, fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          StatusPill(label: '${formatUnits(project.units)} công'),
+                        ],
+                      ),
+                      if (!project.settled) ...[
+                        const SizedBox(height: 10),
+                        Row(
                           children: [
-                            Text(project.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: ink, fontSize: 14, fontWeight: FontWeight.w700)),
-                            Text(
-                              project.settled ? 'Đã quyết toán${project.settledAt.isEmpty ? '' : ' · ${formatDate(project.settledAt)}'}' : 'Đang thi công',
-                              style: const TextStyle(color: muted, fontSize: 12),
+                            Expanded(
+                              child: TextField(
+                                controller: _rateCtrls[project.id],
+                                keyboardType: TextInputType.number,
+                                inputFormatters: const [ThousandsSeparatorInputFormatter()],
+                                decoration: const InputDecoration(
+                                  labelText: 'Tiền công / ngày (đ)',
+                                  hintText: '450.000',
+                                  suffixText: 'đ',
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _savingProjects.contains(project.id) ? null : () => _saveRate(project),
+                              style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                              child: _savingProjects.contains(project.id)
+                                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                  : const Text('Lưu giá'),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      StatusPill(label: '${formatUnits(project.units)} công'),
+                      ],
                     ],
                   ),
                 ),

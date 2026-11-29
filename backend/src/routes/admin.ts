@@ -7,6 +7,11 @@ import { requireAuth, requireAdmin } from '../middleware/auth';
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
 
+function isValidVNPhone(raw: string): boolean {
+  const cleaned = raw.replace(/[\s.-]/g, '').replace(/^\+84/, '0');
+  return /^(0(3|5|7|8|9)\d{8}|02\d{9})$/.test(cleaned);
+}
+
 adminRouter.get('/overview', async (_req, res) => {
   const [contractors, adminsCount, projects, workers, categories] = await Promise.all([
     prisma.user.findMany({ where: { role: 'CONTRACTOR' }, orderBy: { createdAt: 'desc' } }),
@@ -89,6 +94,10 @@ adminRouter.post('/contractors', async (req, res) => {
     return;
   }
   const { name, username, password, phone, categories } = parsed.data;
+  if (!isValidVNPhone(phone)) {
+    res.status(400).json({ error: 'Số điện thoại không hợp lệ (gồm 10 số bắt đầu bằng 03, 05, 07, 08, 09).' });
+    return;
+  }
   const existing = await prisma.user.findFirst({
     where: { username: { equals: username, mode: 'insensitive' } },
   });
@@ -271,6 +280,10 @@ adminRouter.post('/contractors/:id/workers', async (req, res) => {
   const parsed = adminCreateWorkerSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Vui lòng nhập họ tên nhân công.' });
+    return;
+  }
+  if (parsed.data.phone && !isValidVNPhone(parsed.data.phone)) {
+    res.status(400).json({ error: 'Số điện thoại không hợp lệ (gồm 10 số bắt đầu bằng 03, 05, 07, 08, 09).' });
     return;
   }
   let validProjectId: string | null = null;

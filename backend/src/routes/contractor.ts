@@ -228,7 +228,58 @@ contractorRouter.delete('/projects/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-// Add-only workers to project (prevents accidental removal of active workers)
+function isValidVNPhone(raw: string): boolean {
+  const cleaned = raw.replace(/[\s.-]/g, '').replace(/^\+84/, '0');
+  return /^(0(3|5|7|8|9)\d{8}|02\d{9})$/.test(cleaned);
+}
+
+function dateVN(iso: string): string {
+  return iso ? iso.split('-').reverse().join('/') : '';
+}
+
+function shiftIsoDate(iso: string, deltaDays: number): string {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
+function diffIsoDays(fromIso: string, toIso: string): number {
+  const a = new Date(`${fromIso}T12:00:00Z`).getTime();
+  const b = new Date(`${toIso}T12:00:00Z`).getTime();
+  return Math.round((b - a) / 86400000);
+}
+
+// Start project early: shift startDate to today and shift endDate by same offset
+contractorRouter.post('/projects/:id/start-early', async (req, res) => {
+  const ownerId = resolveOwnerId(req);
+  const existing = await prisma.project.findUnique({
+    where: { id: req.params.id },
+    include: { projectWorkers: { select: { workerId: true } } },
+  });
+  if (!existing || (req.user?.role !== 'ADMIN' && existing.ownerId !== ownerId)) {
+    res.status(404).json({ error: 'Không tìm thấy dự án.' });
+    return;
+  }
+  if (existing.settled) {
+    res.status(400).json({ error: 'Dự án đã quyết toán.' });
+    return;
+  }
+  const today = todayVN();
+  if (!existing.startDate || existing.startDate <= today) {
+    res.json(serializeProject(existing));
+    return;
+  }
+  const deltaDays = diffIsoDays(existing.startDate, today); // negative
+  const nextEnd = existing.endDate ? shiftIsoDate(existing.endDate, deltaDays) : '';
+  const updated = await prisma.project.update({
+    where: { id: existing.id },
+    data: { startDate: today, endDate: nextEnd },
+    include: { projectWorkers: { select: { workerId: true } } },
+  });
+  res.json(serializeProject(updated));
+});
+
+// Add-only workers to project (with optional per-worker dailyRate saved in settlement_lines)
 contractorRouter.post('/projects/:id/workers', async (req, res) => {
   const ownerId = resolveOwnerId(req);
   const proj = await prisma.project.findUnique({ where: { id: req.params.id } });
@@ -245,16 +296,60 @@ contractorRouter.post('/projects/:id/workers', async (req, res) => {
     res.status(400).json({ error: 'Chọn ít nhất một nhân công.' });
     return;
   }
+  const rawRates = req.body?.rates && typeof req.body.rates === 'object' ? (req.body.rates as Record<string, unknown>) : {};
   const valid = await prisma.worker.findMany({
     where: { ownerId: proj.ownerId, id: { in: workerIds } },
     select: { id: true },
   });
-  await prisma.projectWorker.createMany({
-    data: valid.map((w) => ({ projectId: proj.id, workerId: w.id })),
-    skipDuplicates: true,
+  await prisma.$transaction(async (tx) => {
+    await tx.projectWorker.createMany({
+      data: valid.map((w) => ({ projectId: proj.id, workerId: w.id })),
+      skipDuplicates: true,
+    });
+    for (const w of valid) {
+      const rateNum = Number(rawRates[w.id]);
+      if (Number.isFinite(rateNum) && rateNum >= 0 && rawRates[w.id] !== undefined) {
+        const rateInt = Math.round(rateNum);
+        await tx.settlementLine.upsert({
+          where: { projectId_workerId: { projectId: proj.id, workerId: w.id } },
+          create: { projectId: proj.id, workerId: w.id, dailyRate: BigInt(rateInt) },
+          update: { dailyRate: BigInt(rateInt) },
+        });
+      }
+    }
   });
   const all = await prisma.projectWorker.findMany({ where: { projectId: proj.id } });
   res.json({ workerIds: all.map((pw) => pw.workerId) });
+});
+
+// Update a single worker's dailyRate in a project (editable from Workers tab)
+contractorRouter.patch('/projects/:id/workers/:workerId/rate', async (req, res) => {
+  const ownerId = resolveOwnerId(req);
+  const proj = await prisma.project.findUnique({ where: { id: req.params.id } });
+  if (!proj || (req.user?.role !== 'ADMIN' && proj.ownerId !== ownerId)) {
+    res.status(404).json({ error: 'Không tìm thấy dự án.' });
+    return;
+  }
+  if (proj.settled) {
+    res.status(400).json({ error: 'Dự án đã quyết toán, không thể sửa tiền công tại đây.' });
+    return;
+  }
+  const dailyRate = Math.round(Number(req.body?.dailyRate));
+  if (!Number.isFinite(dailyRate) || dailyRate < 0) {
+    res.status(400).json({ error: 'Mức tiền công không hợp lệ.' });
+    return;
+  }
+  const worker = await prisma.worker.findFirst({ where: { id: req.params.workerId, ownerId: proj.ownerId } });
+  if (!worker) {
+    res.status(404).json({ error: 'Không tìm thấy nhân công.' });
+    return;
+  }
+  await prisma.settlementLine.upsert({
+    where: { projectId_workerId: { projectId: proj.id, workerId: worker.id } },
+    create: { projectId: proj.id, workerId: worker.id, dailyRate: BigInt(dailyRate) },
+    update: { dailyRate: BigInt(dailyRate) },
+  });
+  res.json({ projectId: proj.id, workerId: worker.id, dailyRate });
 });
 
 // Project summary (used by Home / Finance)
@@ -262,7 +357,7 @@ contractorRouter.get('/projects/:id/summary', async (req, res) => {
   const ownerId = resolveOwnerId(req);
   const proj = await prisma.project.findUnique({
     where: { id: req.params.id },
-    include: { projectWorkers: { select: { workerId: true } } },
+    include: { projectWorkers: { select: { workerId: true } }, settlementLines: true },
   });
   if (!proj || (req.user?.role !== 'ADMIN' && proj.ownerId !== ownerId)) {
     res.status(404).json({ error: 'Không tìm thấy dự án.' });
@@ -286,15 +381,40 @@ contractorRouter.get('/projects/:id/summary', async (req, res) => {
       else pending += amt;
     }
   }
+  const rateByWorker = new Map<string, number>();
+  for (const line of proj.settlementLines) {
+    rateByWorker.set(line.workerId, toNumber(line.dailyRate));
+  }
+  let laborCost = 0;
+  for (const s of shifts) {
+    const rate = rateByWorker.get(s.workerId) ?? 0;
+    laborCost += Math.round(s.units * rate);
+  }
+  const laborRemaining = Math.max(0, laborCost - advances);
   const spent = expenses + advances + reimbursed;
   const budget = toNumber(proj.budget);
   const balance = budget - spent;
+  const projectedSpent = expenses + reimbursed + pending + Math.max(laborCost, advances);
+  const available = budget - projectedSpent;
   const units = shifts.reduce((s, x) => s + x.units, 0);
   const people = new Set(shifts.filter((x) => x.units > 0).map((x) => x.workerId)).size;
 
   res.json({
     project: serializeProject(proj),
-    stats: { budget, expenses, advances, reimbursed, pending, spent, balance, available: balance - pending, units, people },
+    stats: {
+      budget,
+      expenses,
+      advances,
+      reimbursed,
+      pending,
+      laborCost,
+      laborRemaining,
+      spent,
+      balance,
+      available,
+      units,
+      people,
+    },
     entries: entries.map(serializeEntry),
     shifts,
   });
@@ -489,7 +609,7 @@ contractorRouter.get('/workers/:id/detail', async (req, res) => {
     res.status(404).json({ error: 'Không tìm thấy nhân công.' });
     return;
   }
-  const [projects, shifts] = await Promise.all([
+  const [projects, shifts, settlementLines] = await Promise.all([
     prisma.project.findMany({
       where: {
         ownerId: worker.ownerId,
@@ -504,8 +624,12 @@ contractorRouter.get('/workers/:id/detail', async (req, res) => {
       where: { ownerId: worker.ownerId, workerId: worker.id },
       orderBy: { workDate: 'asc' },
     }),
+    prisma.settlementLine.findMany({
+      where: { workerId: worker.id },
+    }),
   ]);
 
+  const rateByProject = new Map(settlementLines.map((l) => [l.projectId, toNumber(l.dailyRate)]));
   const projectSummaries = projects.map((p) => {
     const pShifts = shifts.filter((s) => s.projectId === p.id);
     const units = pShifts.reduce((sum, s) => sum + s.units, 0);
@@ -515,6 +639,7 @@ contractorRouter.get('/workers/:id/detail', async (req, res) => {
       settled: p.settled,
       settledAt: p.settledAt,
       units,
+      dailyRate: rateByProject.get(p.id) ?? 0,
     };
   });
 
@@ -538,6 +663,10 @@ contractorRouter.post('/workers', async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Nhập họ và tên nhân công.' });
+    return;
+  }
+  if (parsed.data.phone && !isValidVNPhone(parsed.data.phone)) {
+    res.status(400).json({ error: 'Số điện thoại không hợp lệ (gồm 10 số bắt đầu bằng 03, 05, 07, 08, 09).' });
     return;
   }
   const created = await prisma.worker.create({
@@ -574,6 +703,10 @@ contractorRouter.patch('/workers/:id', async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Dữ liệu nhân công không hợp lệ.' });
+    return;
+  }
+  if (parsed.data.phone && !isValidVNPhone(parsed.data.phone)) {
+    res.status(400).json({ error: 'Số điện thoại không hợp lệ (gồm 10 số bắt đầu bằng 03, 05, 07, 08, 09).' });
     return;
   }
   const updated = await prisma.worker.update({ where: { id: existing.id }, data: parsed.data });
@@ -620,6 +753,12 @@ contractorRouter.post('/attendance', async (req, res) => {
   }
   if (proj.settled) {
     res.status(400).json({ error: 'Dự án đã quyết toán, không thể chấm công thêm.' });
+    return;
+  }
+  if (proj.startDate && parsed.data.workDate < proj.startDate) {
+    res.status(400).json({
+      error: `Không thể chấm công trước ngày khởi công (${dateVN(proj.startDate)}). Hãy bấm "Khởi công ngay" nếu dự án bắt đầu sớm.`,
+    });
     return;
   }
   const worker = await prisma.worker.findFirst({ where: { id: parsed.data.workerId, ownerId: proj.ownerId } });
@@ -674,6 +813,12 @@ contractorRouter.post('/attendance/batch', async (req, res) => {
   }
   if (proj.settled) {
     res.status(400).json({ error: 'Dự án đã quyết toán, không thể chấm công.' });
+    return;
+  }
+  if (proj.startDate && parsed.data.records.some((r) => r.workDate < proj.startDate)) {
+    res.status(400).json({
+      error: `Không thể chấm công trước ngày khởi công (${dateVN(proj.startDate)}). Hãy bấm "Khởi công ngay" nếu dự án bắt đầu sớm.`,
+    });
     return;
   }
   const batchWorkerIds = [...new Set(parsed.data.records.map((r) => r.workerId))];

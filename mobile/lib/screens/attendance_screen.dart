@@ -197,6 +197,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           const Text('Chấm công', style: TextStyle(color: ink, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
           const SizedBox(height: 10),
           ProjectBanner(state: widget.state, project: project, compact: true),
+          StartEarlyBanner(project: project, state: widget.state),
           const SizedBox(height: 12),
           if (!project.settled)
             Row(
@@ -355,6 +356,13 @@ class _AttendanceEntrySheetState extends State<_AttendanceEntrySheet> {
   }
 
   Future<void> _save() async {
+    final workDate = dayKey(widget.date);
+    if (widget.project.startDate.isNotEmpty && workDate.compareTo(widget.project.startDate) < 0) {
+      setState(() {
+        _error = 'Không thể chấm công trước ngày khởi công (${formatDate(widget.project.startDate)}). Hãy bấm "Khởi công ngay" nếu dự án bắt đầu sớm.';
+      });
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -503,6 +511,13 @@ class _MultiDayAttendanceSheetState extends State<_MultiDayAttendanceSheet> {
     if (_datesError != null || _workersError != null) return;
 
     final sortedDates = _selectedDates.toList()..sort();
+    if (widget.project.startDate.isNotEmpty &&
+        sortedDates.any((d) => d.compareTo(widget.project.startDate) < 0)) {
+      setState(() {
+        _datesError = 'Không thể chấm công trước ngày khởi công (${formatDate(widget.project.startDate)}).';
+      });
+      return;
+    }
     final records = <Map<String, dynamic>>[];
     for (final d in sortedDates) {
       for (final wId in _selectedWorkers) {

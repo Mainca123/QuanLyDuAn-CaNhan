@@ -37,6 +37,7 @@ import {
   dateText,
   firstOfMonth,
   formatMoneyText,
+  isValidVNPhone,
   money,
   moneyToWords,
   monthOffset,
@@ -94,11 +95,13 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
   // Worker detail data
   const [workerDetail, setWorkerDetail] = useState<{
     worker: Worker;
-    projects: { id: string; name: string; settled: boolean; settledAt: string; units: number }[];
+    projects: { id: string; name: string; settled: boolean; settledAt: string; units: number; dailyRate?: number }[];
     shifts: { projectId: string; workDate: string; units: number }[];
   } | null>(null);
   const [wdProjectId, setWdProjectId] = useState('');
   const [wdMonth, setWdMonth] = useState(firstOfMonth(today));
+  const [wdRateEdits, setWdRateEdits] = useState<Record<string, string>>({});
+  const [fAssignRates, setFAssignRates] = useState<Record<string, string>>({});
 
   // Settlement & Payroll state
   const [settleRows, setSettleRows] = useState<SettlementRow[]>([]);
@@ -231,8 +234,30 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
 
   function openAssignWorkers() {
     setFSelectedWorkers(new Set());
+    setFAssignRates({});
     setFError('');
     setModal({ type: 'assign-workers' });
+  }
+
+  function handleStartEarly() {
+    if (!activeProject || activeProject.settled || !activeProject.startDate || activeProject.startDate <= today) return;
+    const diffMs = new Date(`${today}T12:00:00Z`).getTime() - new Date(`${activeProject.startDate}T12:00:00Z`).getTime();
+    const diffDays = Math.round(diffMs / 86400000);
+    const nextEnd = activeProject.endDate ? addDays(activeProject.endDate, diffDays) : '';
+    askConfirm(
+      'Khởi công dự án sớm?',
+      nextEnd
+        ? `Cập nhật ngày khởi công sang hôm nay (${dateText(today)}) và tự động dời ngày kết thúc dự kiến sang ${dateText(nextEnd)}?`
+        : `Cập nhật ngày khởi công sang hôm nay (${dateText(today)})?`,
+      async () => {
+        await api(`/projects/${activeProject.id}/start-early`, { method: 'POST' });
+        await refreshBase(true);
+        await refreshSummary();
+        notify('Đã khởi công dự án và cập nhật lại mốc thời gian.');
+      },
+      false,
+      'Khởi công ngay'
+    );
   }
 
   function openEntryModal(entryType: EntryType, editing?: LedgerEntry) {
@@ -309,6 +334,11 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
   async function openWorkerDetail(workerId: string) {
     const data = await api<NonNullable<typeof workerDetail>>(`/workers/${workerId}/detail`);
     setWorkerDetail(data);
+    const rateMap: Record<string, string> = {};
+    for (const p of data.projects) {
+      rateMap[p.id] = p.dailyRate ? formatMoneyText(p.dailyRate) : '';
+    }
+    setWdRateEdits(rateMap);
     setWdProjectId('');
     setWdMonth(firstOfMonth(today));
     setModal({ type: 'worker-detail', workerId });
@@ -447,6 +477,34 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                 </section>
               ) : (
                 <>
+                  {!activeProject.settled && activeProject.startDate && activeProject.startDate > today && (
+                    <section
+                      className="panel"
+                      style={{
+                        marginTop: 14,
+                        padding: '12px 16px',
+                        background: '#fff7e6',
+                        borderColor: '#efd097',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <strong style={{ color: '#7a4f0c', fontSize: 14 }}>
+                          Dự án chưa đến ngày khởi công ({dateText(activeProject.startDate)})
+                        </strong>
+                        <p style={{ color: '#8a6121', fontSize: 13, marginTop: 2 }}>
+                          Bạn cần khởi công sớm nếu muốn chấm công ngay hôm nay.
+                        </p>
+                      </div>
+                      <button type="button" className="btn primary compact" onClick={handleStartEarly}>
+                        Khởi công ngay
+                      </button>
+                    </section>
+                  )}
                   {!activeProject.settled && (
                     <section className="quick-bar">
                       <button type="button" className="btn primary" onClick={openQuickAttendance}>
@@ -510,7 +568,9 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                       </div>
                       <strong>{number(summary.stats.units)} công</strong>
                       <small>
-                        {summary.stats.people} thợ có công · {projectWorkerList.length} thợ trong dự án
+                        {(summary.stats.laborCost ?? 0) > 0
+                          ? `≈ ${money(summary.stats.laborCost ?? 0)} tiền công · ${summary.stats.people} thợ`
+                          : `${summary.stats.people} thợ có công · ${projectWorkerList.length} thợ trong dự án`}
                       </small>
                     </article>
                   </section>
@@ -565,13 +625,13 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                           </div>
                           <div className="legend-row">
                             <span>
-                              <i className="swatch reimbursed" /> Chi hộ đã trả
+                              <i className="swatch reimbursed" /> Tiền công phát sinh
                             </span>
-                            <strong>{money(summary.stats.reimbursed)}</strong>
+                            <strong>{money(summary.stats.laborCost ?? 0)}</strong>
                           </div>
                           <div className="legend-row">
                             <span>
-                              <i className="swatch balance" /> Còn lại
+                              <i className="swatch balance" /> Còn lại (chưa trừ công)
                             </span>
                             <strong>{money(summary.stats.balance)}</strong>
                           </div>
@@ -582,7 +642,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                           Chi hộ chờ trả<strong>{money(summary.stats.pending)}</strong>
                         </span>
                         <span>
-                          Dự kiến còn sau khi trả
+                          Dự kiến còn sau công & chi hộ
                           <strong className={summary.stats.available < 0 ? 'negative' : ''}>
                             {money(summary.stats.available)}
                           </strong>
@@ -768,6 +828,34 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                 </section>
               ) : (
                 <>
+                  {!activeProject.settled && activeProject.startDate && activeProject.startDate > today && (
+                    <section
+                      className="panel"
+                      style={{
+                        marginTop: 14,
+                        padding: '12px 16px',
+                        background: '#fff7e6',
+                        borderColor: '#efd097',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <strong style={{ color: '#7a4f0c', fontSize: 14 }}>
+                          Dự án chưa đến ngày khởi công ({dateText(activeProject.startDate)})
+                        </strong>
+                        <p style={{ color: '#8a6121', fontSize: 13, marginTop: 2 }}>
+                          Không thể chấm công trước ngày khởi công. Bấm để khởi công sớm.
+                        </p>
+                      </div>
+                      <button type="button" className="btn primary compact" onClick={handleStartEarly}>
+                        Khởi công ngay
+                      </button>
+                    </section>
+                  )}
                   {!activeProject.settled && (
                     <section className="att-action-bar" style={{ marginTop: 16 }}>
                       <button type="button" className="btn primary" onClick={openQuickAttendance}>
@@ -1305,6 +1393,10 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                   setFError('Nhập họ và tên nhân công.');
                   return;
                 }
+                if (fPhone.trim() && !isValidVNPhone(fPhone.trim())) {
+                  setFError('Số điện thoại không hợp lệ (gồm 10 số bắt đầu bằng 03, 05, 07, 08, 09).');
+                  return;
+                }
                 askConfirm(
                   modal.editing ? 'Xác nhận sửa nhân công?' : 'Xác nhận thêm nhân công?',
                   `Lưu thông tin cho ${fName.trim()}?`,
@@ -1371,58 +1463,97 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
               const inProj = new Set(activeProject.workerIds ?? []);
               const available = workers.filter((w) => !inProj.has(w.id));
               return (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    if (!fSelectedWorkers.size) {
-                      setFError('Chọn ít nhất một nhân công để thêm.');
-                      return;
-                    }
-                    askConfirm(
-                      'Xác nhận thêm thợ?',
-                      `Thêm ${fSelectedWorkers.size} nhân công vào dự án ${activeProject.name}?`,
-                      async () => {
-                        await api(`/projects/${activeProject.id}/workers`, {
-                          method: 'POST',
-                          body: JSON.stringify({ workerIds: [...fSelectedWorkers] }),
-                        });
-                        setModal(null);
-                        await refreshBase(true);
-                        await refreshSummary();
-                        notify('Đã thêm thợ vào dự án.');
-                      }
-                    );
-                  }}
-                >
-                  <div className="dialog-head">
-                    <h2>Thêm thợ vào dự án</h2>
-                  </div>
-                  <div className="dialog-body">
-                    {available.length ? (
-                      <div className="project-checks" style={{ maxHeight: '42dvh' }}>
-                        {available.map((w) => (
-                          <label key={w.id} className="check-line">
-                            <input
-                              type="checkbox"
-                              checked={fSelectedWorkers.has(w.id)}
-                              onChange={(e) => {
-                                const next = new Set(fSelectedWorkers);
-                                if (e.target.checked) next.add(w.id);
-                                else next.delete(w.id);
-                                setFSelectedWorkers(next);
-                              }}
-                            />
-                            <span>
-                              {w.name} {w.role ? `· ${w.role}` : ''}
-                            </span>
-                          </label>
-                        ))}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (!fSelectedWorkers.size) {
+                          setFError('Chọn ít nhất một nhân công để thêm.');
+                          return;
+                        }
+                        const rates: Record<string, number> = {};
+                        for (const id of fSelectedWorkers) {
+                          const r = parseMoney(fAssignRates[id]);
+                          if (r > 0) rates[id] = r;
+                        }
+                        askConfirm(
+                          'Xác nhận thêm thợ?',
+                          `Thêm ${fSelectedWorkers.size} nhân công vào dự án ${activeProject.name}?`,
+                          async () => {
+                            await api(`/projects/${activeProject.id}/workers`, {
+                              method: 'POST',
+                              body: JSON.stringify({ workerIds: [...fSelectedWorkers], rates }),
+                            });
+                            setModal(null);
+                            await refreshBase(true);
+                            await refreshSummary();
+                            notify('Đã thêm thợ vào dự án.');
+                          }
+                        );
+                      }}
+                    >
+                      <div className="dialog-head">
+                        <h2>Thêm thợ vào dự án</h2>
                       </div>
-                    ) : (
-                      <div className="empty">Tất cả nhân công hiện có đều đã tham gia dự án này.</div>
-                    )}
-                    {fError && <p className="form-error">{fError}</p>}
-                  </div>
+                      <div className="dialog-body">
+                        {available.length ? (
+                          <div className="project-checks" style={{ maxHeight: '46dvh', display: 'grid', gap: 8 }}>
+                            {available.map((w) => {
+                              const checked = fSelectedWorkers.has(w.id);
+                              return (
+                                <div
+                                  key={w.id}
+                                  style={{
+                                    display: 'grid',
+                                    gap: 6,
+                                    padding: '8px 10px',
+                                    border: '1px solid var(--line)',
+                                    borderRadius: 10,
+                                    background: checked ? '#f4faf5' : '#fff',
+                                  }}
+                                >
+                                  <label className="check-line" style={{ margin: 0 }}>
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={(e) => {
+                                        const next = new Set(fSelectedWorkers);
+                                        if (e.target.checked) next.add(w.id);
+                                        else next.delete(w.id);
+                                        setFSelectedWorkers(next);
+                                      }}
+                                    />
+                                    <span className="avatar" style={{ width: 28, height: 28, fontSize: 10 }}>
+                                      {w.avatarUrl ? <img src={w.avatarUrl} alt={w.name} /> : workerInitials(w.name)}
+                                    </span>
+                                    <span>
+                                      <strong>{w.name}</strong> {w.role ? `· ${w.role}` : ''}
+                                    </span>
+                                  </label>
+                                  {checked && (
+                                    <div style={{ paddingLeft: 28 }}>
+                                      <input
+                                        inputMode="numeric"
+                                        placeholder="Mức tiền công / ngày (đ), VD: 450.000"
+                                        value={fAssignRates[w.id] ?? ''}
+                                        onChange={(e) =>
+                                          setFAssignRates((prev) => ({
+                                            ...prev,
+                                            [w.id]: formatMoneyText(e.target.value),
+                                          }))
+                                        }
+                                        style={{ minHeight: 36, fontSize: 13 }}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="empty">Tất cả nhân công hiện có đều đã tham gia dự án này.</div>
+                        )}
+                        {fError && <p className="form-error">{fError}</p>}
+                      </div>
                   <div className="dialog-foot">
                     <button type="button" className="btn" onClick={() => setModal(null)}>
                       Đóng
@@ -1687,6 +1818,10 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (activeProject.startDate && fDate < activeProject.startDate) {
+                  setFError(`Không thể chấm công trước ngày khởi công (${dateText(activeProject.startDate)}).`);
+                  return;
+                }
                 const records = Object.entries(fQuickUnits)
                   .filter(([, v]) => v !== '')
                   .map(([workerId, units]) => ({ workerId, workDate: fDate, units: Number(units), note: '' }));
@@ -1806,6 +1941,12 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                 }
                 setFFieldErrors({});
                 const dates = Array.from(fMultiDates).sort();
+                if (activeProject.startDate && dates.some((d) => d < activeProject.startDate)) {
+                  setFFieldErrors({
+                    dates: `Không thể chấm công trước ngày khởi công (${dateText(activeProject.startDate)}).`,
+                  });
+                  return;
+                }
                 const workerIds = Array.from(fMultiWorkers);
                 const records: { workerId: string; workDate: string; units: number; note: string }[] = [];
                 for (const d of dates) {
@@ -2281,10 +2422,18 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
             <div className="dialog-body">
               <div className="worker-detail-top">
                 <div className="worker-info">
-                  <span className="avatar">{workerInitials(workerDetail.worker.name)}</span>
+                  <span className="avatar">
+                    {workerDetail.worker.avatarUrl ? (
+                      <img src={workerDetail.worker.avatarUrl} alt={workerDetail.worker.name} />
+                    ) : (
+                      workerInitials(workerDetail.worker.name)
+                    )}
+                  </span>
                   <div>
                     <strong>{workerDetail.worker.name}</strong>
-                    <small>{workerDetail.worker.role || 'Nhân công'}</small>
+                    <small>
+                      {[workerDetail.worker.role || 'Nhân công', workerDetail.worker.phone].filter(Boolean).join(' · ')}
+                    </small>
                   </div>
                 </div>
                 <button
@@ -2307,22 +2456,59 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                     </div>
                     {list.length ? (
                       list.map((p) => (
-                        <button
+                        <div
                           key={p.id}
-                          type="button"
-                          className={`worker-proj-row selectable ${p.settled ? 'settled' : ''} ${
-                            wdProjectId === p.id ? 'selected' : ''
-                          }`}
-                          onClick={() => setWdProjectId(p.id)}
+                          style={{
+                            border: '1px solid var(--line)',
+                            borderRadius: 11,
+                            padding: '10px 12px',
+                            marginBottom: 8,
+                            background: wdProjectId === p.id ? '#f2f9f4' : '#fff',
+                          }}
                         >
-                          <div>
-                            <strong>{p.name}</strong>
-                            {p.settled && <small>Quyết toán: {dateText(p.settledAt)}</small>}
-                          </div>
-                          <div className="worker-proj-right">
+                          <div
+                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, cursor: 'pointer' }}
+                            onClick={() => setWdProjectId(p.id)}
+                          >
+                            <div>
+                              <strong>{p.name}</strong>
+                              {p.settled && <small style={{ display: 'block', color: 'var(--muted)' }}>Quyết toán: {dateText(p.settledAt)}</small>}
+                            </div>
                             <strong>{number(p.units)} công</strong>
                           </div>
-                        </button>
+                          {!p.settled && (
+                            <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8 }}>
+                              <input
+                                inputMode="numeric"
+                                placeholder="Tiền công / ngày (đ)"
+                                value={wdRateEdits[p.id] ?? ''}
+                                onChange={(e) =>
+                                  setWdRateEdits((prev) => ({ ...prev, [p.id]: formatMoneyText(e.target.value) }))
+                                }
+                                style={{ minHeight: 36, fontSize: 13, flex: 1 }}
+                              />
+                              <button
+                                type="button"
+                                className="btn primary compact"
+                                onClick={async () => {
+                                  const rate = parseMoney(wdRateEdits[p.id]);
+                                  try {
+                                    await api(`/projects/${p.id}/workers/${workerDetail.worker.id}/rate`, {
+                                      method: 'PATCH',
+                                      body: JSON.stringify({ dailyRate: rate }),
+                                    });
+                                    notify(`Đã lưu mức công ${money(rate)}/ngày cho ${workerDetail.worker.name}.`);
+                                    if (activeProjectId === p.id) await refreshSummary(p.id);
+                                  } catch (err) {
+                                    notify(err instanceof Error ? err.message : 'Lỗi cập nhật tiền công.');
+                                  }
+                                }}
+                              >
+                                Lưu giá
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       ))
                     ) : (
                       <p className="form-note">Không có dự án.</p>

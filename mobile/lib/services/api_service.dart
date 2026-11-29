@@ -155,10 +155,23 @@ class ApiService {
   Future<List<ExpenseCategory>> getCategories() async =>
       asJsonList(await _request('GET', '/categories')).map(ExpenseCategory.fromJson).toList();
 
-  Future<void> addWorkersToProject(String projectId, List<String> workerIds) async {
-    await _request('POST', '/projects/${Uri.encodeComponent(projectId)}/workers',
-        body: {'workerIds': workerIds});
+  Future<void> addWorkersToProject(String projectId, List<String> workerIds, {Map<String, int>? rates}) async {
+    await _request('POST', '/projects/${Uri.encodeComponent(projectId)}/workers', body: {
+      'workerIds': workerIds,
+      if (rates != null && rates.isNotEmpty) 'rates': rates,
+    });
   }
+
+  Future<void> updateWorkerProjectRate(String projectId, String workerId, int dailyRate) async {
+    await _request(
+      'PATCH',
+      '/projects/${Uri.encodeComponent(projectId)}/workers/${Uri.encodeComponent(workerId)}/rate',
+      body: {'dailyRate': dailyRate},
+    );
+  }
+
+  Future<Project> startProjectEarly(String projectId) async =>
+      Project.fromJson(await _request('POST', '/projects/${Uri.encodeComponent(projectId)}/start-early'));
 
   Future<Worker> createWorker({
     required String name,

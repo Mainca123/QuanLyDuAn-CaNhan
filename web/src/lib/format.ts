@@ -113,3 +113,8 @@ export function normalizeVN(text: string): string {
     .toLowerCase()
     .trim();
 }
+
+export function isValidVNPhone(raw: string): boolean {
+  const cleaned = raw.replace(/[\s.-]/g, '').replace(/^\+84/, '0');
+  return /^(0(3|5|7|8|9)\d{8}|02\d{9})$/.test(cleaned);
+}

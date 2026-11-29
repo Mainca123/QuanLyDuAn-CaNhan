@@ -357,6 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
           ] else ...[
             ProjectBanner(state: widget.state, project: project),
+            StartEarlyBanner(project: project, state: widget.state),
             if (_error != null) ...[
               const SizedBox(height: 12),
               ErrorNotice(message: _error!, onRetry: _load),
@@ -441,7 +442,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   KpiCardData(
                     label: 'Tổng ngày công',
                     value: '${formatUnits(stats.units)} công',
-                    subtitle: '${stats.people} thợ có công · ${project.workerIds.length} thợ',
+                    subtitle: stats.laborCost > 0
+                        ? '≈ ${formatMoney(stats.laborCost)} đ tiền công'
+                        : '${stats.people} thợ có công · ${project.workerIds.length} thợ',
                     icon: Icons.schedule_rounded,
                     iconBg: blueBg,
                     iconFg: blueFg,
@@ -551,7 +554,7 @@ class _BudgetDonutPanel extends StatelessWidget {
                         const SizedBox(height: 7),
                         _LegendLine(color: const Color(0xFFE7B760), label: 'Thợ ứng tiền', value: '${formatMoney(stats.advances)} đ'),
                         const SizedBox(height: 7),
-                        _LegendLine(color: const Color(0xFF6384AD), label: 'Chi hộ đã trả', value: '${formatMoney(stats.reimbursed)} đ'),
+                        _LegendLine(color: const Color(0xFF6384AD), label: 'Tiền công phát sinh', value: '${formatMoney(stats.laborCost)} đ'),
                         const SizedBox(height: 7),
                         _LegendLine(color: const Color(0xFFCDDFD0), label: 'Còn lại', value: '${formatMoney(stats.balance)} đ', negative: stats.balance < 0),
                       ],
@@ -813,8 +816,20 @@ class _AddWorkersSheet extends StatefulWidget {
 
 class _AddWorkersSheetState extends State<_AddWorkersSheet> {
   final Set<String> _selected = {};
+  final Map<String, TextEditingController> _rateCtrls = {};
   bool _saving = false;
   String? _error;
+
+  @override
+  void dispose() {
+    for (final c in _rateCtrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  TextEditingController _ctrlFor(String workerId) =>
+      _rateCtrls.putIfAbsent(workerId, () => TextEditingController());
 
   Future<void> _addSelected() async {
     if (_selected.isEmpty) return;
@@ -823,7 +838,12 @@ class _AddWorkersSheetState extends State<_AddWorkersSheet> {
       _error = null;
     });
     try {
-      await widget.state.api.addWorkersToProject(widget.project.id, _selected.toList());
+      final rates = <String, int>{};
+      for (final id in _selected) {
+        final r = int.tryParse(_rateCtrls[id]?.text.replaceAll(RegExp(r'[^0-9]'), '') ?? '') ?? 0;
+        if (r > 0) rates[id] = r;
+      }
+      await widget.state.api.addWorkersToProject(widget.project.id, _selected.toList(), rates: rates);
       await widget.onDone();
     } on ApiException catch (error) {
       setState(() {
@@ -899,15 +919,44 @@ class _AddWorkersSheetState extends State<_AddWorkersSheet> {
                     itemBuilder: (context, index) {
                       final worker = widget.available[index];
                       final selected = _selected.contains(worker.id);
-                      return CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        value: selected,
-                        activeColor: green,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        secondary: AvatarBadge(name: worker.name, avatarUrl: worker.avatarUrl, index: index, size: 34),
-                        title: Text(worker.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 14)),
-                        subtitle: Text(worker.role.isEmpty ? worker.phone : worker.role, style: const TextStyle(color: muted, fontSize: 12)),
-                        onChanged: (value) => setState(() => value == true ? _selected.add(worker.id) : _selected.remove(worker.id)),
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: selected ? const Color(0xFFF4FAF5) : Colors.white,
+                          border: Border.all(color: selected ? const Color(0xFF93BC98) : line),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Column(
+                          children: [
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              dense: true,
+                              value: selected,
+                              activeColor: green,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              secondary: AvatarBadge(name: worker.name, avatarUrl: worker.avatarUrl, index: index, size: 34),
+                              title: Text(worker.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 14)),
+                              subtitle: Text(worker.role.isEmpty ? worker.phone : worker.role, style: const TextStyle(color: muted, fontSize: 12)),
+                              onChanged: (value) => setState(() => value == true ? _selected.add(worker.id) : _selected.remove(worker.id)),
+                            ),
+                            if (selected) ...[
+                              const SizedBox(height: 6),
+                              TextField(
+                                controller: _ctrlFor(worker.id),
+                                keyboardType: TextInputType.number,
+                                inputFormatters: const [ThousandsSeparatorInputFormatter()],
+                                decoration: const InputDecoration(
+                                  labelText: 'Mức tiền công / ngày (đ)',
+                                  hintText: 'Ví dụ: 450.000',
+                                  suffixText: 'đ',
+                                  isDense: true,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                            ],
+                          ],
+                        ),
                       );
                     },
                   ),

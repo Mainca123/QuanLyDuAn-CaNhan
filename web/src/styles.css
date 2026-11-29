@@ -172,8 +172,8 @@ h1 { font-size: clamp(1.65rem, 2.55vw, 2.15rem); font-weight: 760; letter-spacin
 .password-wrap input { padding-right: 44px; }
 .password-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); display: inline-grid; place-items: center; cursor: pointer; }
 .password-toggle:hover { background: #eef4ef; color: var(--ink); }
-input, textarea, select { width: 100%; min-width: 0; border: 1px solid #d7e2d9; border-radius: 8px; background: #fff; padding: 9px 11px; min-height: 43px; color: var(--ink); }
-input[type=date] { display: block; }
+input, textarea, select { width: 100%; max-width: 100%; min-width: 0; border: 1px solid #d7e2d9; border-radius: 8px; background: #fff; padding: 9px 11px; min-height: 43px; color: var(--ink); }
+input[type=date] { display: block; width: 100%; max-width: 100%; min-width: 0; }
 select { padding-right: 12px; text-overflow: ellipsis; }
 textarea { min-height: 72px; resize: vertical; }
 .form-note { color: var(--muted); font-size: 13px; line-height: 1.4; }
@@ -184,7 +184,8 @@ dialog::backdrop { background: #10251dbb; }
 .dialog-head h2 { font-size: 20px; letter-spacing: -.025em; }
 .dialog-foot { border-top: 1px solid var(--line); justify-content: flex-end; }
 .dialog-body { display: grid; gap: 12px; padding: 15px 16px; }
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.form-grid > * { min-width: 0; }
 .form-error { color: #a32e32; font-size: 14px; }
 .notice { position: fixed; z-index: 8; right: 18px; bottom: 18px; max-width: min(400px, calc(100% - 36px)); padding: 11px 15px; border-radius: 10px; background: var(--forest); color: white; box-shadow: 0 4px 24px #122a2440; font-size: 14px; }
 .notice:empty, .mobile-nav { display: none; }
@@ -267,7 +268,7 @@ dialog::backdrop { background: #10251dbb; }
   .budget-body { gap: 8px; }
   .legend-row strong { font-size: 13px; }
   .panel-title .panel-icon { display: none; }
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Outlays, batch attendance, and administration */
@@ -1203,7 +1204,7 @@ body.is-admin .mobile-nav button[aria-current] { color: #163759; background: #e6
   .contractor-card { flex-direction: column; align-items: stretch; padding: 13px 12px; gap: 10px; }
   .contractor-actions { display: grid; grid-template-columns: 1fr auto auto; gap: 7px; padding-top: 8px; border-top: 1px dashed var(--line); }
   .contractor-actions .btn { min-height: 38px; }
-  .form-grid { grid-template-columns: 1fr; }
+  .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
   .topbar .today { display: none; }

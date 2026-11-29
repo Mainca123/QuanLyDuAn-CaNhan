@@ -36,12 +36,15 @@ jobs:
         env:
           API_BASE_URL: ${{ secrets.API_BASE_URL }}
           GITHUB_REPO: ${{ github.repository }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
           TAG_NAME="${GITHUB_REF_NAME}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             TAG_NAME="${{ github.event.inputs.tag }}"
           fi
           APP_VER="${TAG_NAME#v}"
+          BUILD_NUM="${GITHUB_RUN_NUMBER:-10}"
           API_URL="${API_BASE_URL:-https://quanlyduan-canhan.onrender.com/api}"
           if [ ! -d android ]; then
             flutter create --platforms=android --org com.quanlyduan .
@@ -50,13 +53,37 @@ jobs:
           if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
             sed -i 's|<manifest[^>]*>|&\n    <uses-permission android:name="android.permission.INTERNET" />|' "$MANIFEST"
           fi
+          if ! grep -q 'android.permission.REQUEST_INSTALL_PACKAGES' "$MANIFEST"; then
+            sed -i 's|<manifest[^>]*>|&\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />|' "$MANIFEST"
+          fi
           sed -i 's|android:label="[^"]*"|android:label="Công Trình"|' "$MANIFEST"
           flutter pub get
           flutter build apk --release \
+            --build-name="${APP_VER}" \
+            --build-number="${BUILD_NUM}" \
             --dart-define="API_BASE_URL=${API_URL}" \
             --dart-define="APP_VERSION=${APP_VER}" \
             --dart-define="GITHUB_REPO=${GITHUB_REPO}"
-          cp build/app/outputs/flutter-apk/app-release.apk "CongTrinh-${TAG_NAME}.apk"
+          RAW_APK="build/app/outputs/flutter-apk/app-release.apk"
+          OUT_APK="CongTrinh-${TAG_NAME}.apk"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASS" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.jks
+            ZIPALIGN=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name zipalign | sort -V | tail -n 1)
+            APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner | sort -V | tail -n 1)
+            "$ZIPALIGN" -f -p 4 "$RAW_APK" aligned.apk
+            "$APKSIGNER" sign \
+              --ks release.jks \
+              --ks-key-alias congtrinh \
+              --ks-pass "pass:${ANDROID_KEYSTORE_PASS}" \
+              --key-pass "pass:${ANDROID_KEYSTORE_PASS}" \
+              --out "$OUT_APK" \
+              aligned.apk
+            "$APKSIGNER" verify "$OUT_APK"
+            rm -f release.jks aligned.apk
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 not set; falling back to ephemeral debug key (in-place upgrade will require consistent keystore)"
+            cp "$RAW_APK" "$OUT_APK"
+          fi
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

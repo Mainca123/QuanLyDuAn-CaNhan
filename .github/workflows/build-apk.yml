@@ -42,7 +42,7 @@ jobs:
             TAG_NAME="${{ github.event.inputs.tag }}"
           fi
           APP_VER="${TAG_NAME#v}"
-          API_URL="${API_BASE_URL:-https://quanlyduan-app.onrender.com/api}"
+          API_URL="${API_BASE_URL:-https://quanlyduan-canhan.onrender.com/api}"
           if [ ! -d android ]; then
             flutter create --platforms=android --org com.quanlyduan .
           fi

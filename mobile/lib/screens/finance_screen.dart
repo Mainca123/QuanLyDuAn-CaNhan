@@ -221,9 +221,16 @@ class _FinanceScreenState extends State<FinanceScreen> {
   Widget build(BuildContext context) {
     final project = widget.state.selectedProject;
     if (project == null) {
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: EmptyPanel(title: 'Chưa có công trình', message: 'Chọn công trình để theo dõi sổ thu chi.', icon: Icons.account_balance_wallet_outlined),
+      return ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          const Text('Chi phí', style: TextStyle(color: ink, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+          const SizedBox(height: 10),
+          if (widget.state.projects.isNotEmpty)
+            SelectProjectPrompt(state: widget.state)
+          else
+            const EmptyPanel(title: 'Chưa có công trình', message: 'Chọn công trình để theo dõi sổ thu chi.', icon: Icons.account_balance_wallet_outlined),
+        ],
       );
     }
 
@@ -543,6 +550,7 @@ class _EntryFormSheetState extends State<_EntryFormSheet> {
   String? _workerId;
   XFile? _receipt;
   bool _saving = false;
+  final Map<String, String> _fieldErrors = {};
   String? _error;
 
   String get _typeTitle => switch (widget.type) {
@@ -577,18 +585,21 @@ class _EntryFormSheetState extends State<_EntryFormSheet> {
 
   Future<void> _save() async {
     final amount = int.tryParse(_amount.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-    if (amount <= 0) {
-      setState(() => _error = 'Nhập số tiền hợp lệ.');
+    final errs = <String, String>{};
+    if (widget.type != 'ADVANCE' && _title.text.trim().isEmpty) errs['title'] = 'Không được bỏ trống';
+    if (widget.type != 'ADVANCE' && (_categoryId == null || _categoryId!.isEmpty)) errs['category'] = 'Không được bỏ trống';
+    if (widget.type != 'EXPENSE' && (_workerId == null || _workerId!.isEmpty)) errs['worker'] = 'Không được bỏ trống';
+    if (amount <= 0) errs['amount'] = 'Không được bỏ trống';
+    if (errs.isNotEmpty) {
+      setState(() {
+        _fieldErrors
+          ..clear()
+          ..addAll(errs);
+        _error = null;
+      });
       return;
     }
-    if (widget.type != 'ADVANCE' && _title.text.trim().isEmpty) {
-      setState(() => _error = 'Nhập nội dung giao dịch.');
-      return;
-    }
-    if (widget.type == 'ADVANCE' && _workerId == null) {
-      setState(() => _error = 'Chọn nhân công nhận tạm ứng.');
-      return;
-    }
+    setState(() => _fieldErrors.clear());
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -652,36 +663,64 @@ class _EntryFormSheetState extends State<_EntryFormSheet> {
                   TextField(
                     controller: _title,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration: const InputDecoration(labelText: 'Nội dung giao dịch *', hintText: 'Ví dụ: Mua vật liệu xây dựng'),
+                    onChanged: (_) {
+                      if (_fieldErrors.containsKey('title')) setState(() => _fieldErrors.remove('title'));
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'Nội dung giao dịch *',
+                      hintText: 'Ví dụ: Mua vật liệu xây dựng',
+                      errorText: _fieldErrors['title'],
+                    ),
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String?>(
                     value: _categoryId,
-                    decoration: const InputDecoration(labelText: 'Danh mục'),
-                    items: [
-                      const DropdownMenuItem<String?>(value: null, child: Text('Không phân loại')),
-                      ...widget.categories.map((category) => DropdownMenuItem<String?>(value: category.id, child: Text(category.name))),
-                    ],
-                    onChanged: (value) => setState(() => _categoryId = value),
+                    hint: const Text(' '),
+                    decoration: InputDecoration(
+                      labelText: 'Danh mục *',
+                      errorText: _fieldErrors['category'],
+                    ),
+                    items: widget.categories
+                        .map((category) => DropdownMenuItem<String?>(value: category.id, child: Text(category.name)))
+                        .toList(),
+                    onChanged: (value) => setState(() {
+                      _categoryId = value;
+                      _fieldErrors.remove('category');
+                    }),
                   ),
                   const SizedBox(height: 10),
                 ],
                 if (widget.type != 'EXPENSE') ...[
                   DropdownButtonFormField<String?>(
                     value: _workerId,
-                    decoration: InputDecoration(labelText: widget.type == 'ADVANCE' ? 'Nhân công nhận tạm ứng *' : 'Nhân công liên quan (nếu có)'),
-                    items: [
-                      if (widget.type != 'ADVANCE') const DropdownMenuItem<String?>(value: null, child: Text('Không chọn')),
-                      ...widget.workers.map((worker) => DropdownMenuItem<String?>(value: worker.id, child: Text(worker.name))),
-                    ],
-                    onChanged: (value) => setState(() => _workerId = value),
+                    hint: const Text(' '),
+                    decoration: InputDecoration(
+                      labelText: widget.type == 'ADVANCE' ? 'Nhân công nhận tạm ứng *' : 'Nhân công chi hộ *',
+                      errorText: _fieldErrors['worker'],
+                    ),
+                    items: widget.workers
+                        .map((worker) => DropdownMenuItem<String?>(value: worker.id, child: Text(worker.name)))
+                        .toList(),
+                    onChanged: (value) => setState(() {
+                      _workerId = value;
+                      _fieldErrors.remove('worker');
+                    }),
                   ),
                   const SizedBox(height: 10),
                 ],
                 TextField(
                   controller: _amount,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Số tiền *', suffixText: 'đ', hintText: '0'),
+                  inputFormatters: const [ThousandsSeparatorInputFormatter()],
+                  onChanged: (_) {
+                    if (_fieldErrors.containsKey('amount')) setState(() => _fieldErrors.remove('amount'));
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'Số tiền *',
+                    suffixText: 'đ',
+                    hintText: '500.000',
+                    errorText: _fieldErrors['amount'],
+                  ),
                 ),
                 const SizedBox(height: 10),
                 InkWell(

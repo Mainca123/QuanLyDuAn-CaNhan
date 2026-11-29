@@ -64,7 +64,7 @@ class _WorkersScreenState extends State<WorkersScreen> {
       _error = null;
     });
     try {
-      final result = await widget.state.api.getWorkers(query: _search.text, projectId: _projectFilter);
+      final result = await widget.state.api.getWorkers(projectId: _projectFilter);
       if (!mounted) return;
       setState(() {
         _workers = result;
@@ -78,6 +78,12 @@ class _WorkersScreenState extends State<WorkersScreen> {
         });
       }
     }
+  }
+
+  List<Worker> get _filteredWorkers {
+    final q = normalizeVN(_search.text);
+    if (q.isEmpty) return _workers;
+    return _workers.where((w) => normalizeVN('${w.name} ${w.role} ${w.phone}').contains(q)).toList();
   }
 
   Future<void> _createWorkerDialog() async {
@@ -222,13 +228,10 @@ class _WorkersScreenState extends State<WorkersScreen> {
             const SizedBox(height: 14),
             TextField(
               controller: _search,
-              onChanged: (v) {
-                setState(() {});
-                _searchChanged(v);
-              },
+              onChanged: (_) => setState(() {}),
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                hintText: 'Tìm theo tên, vai trò hoặc SĐT',
+                hintText: 'Tìm gần đúng theo tên, vai trò, SĐT...',
                 prefixIcon: const Icon(Icons.search_rounded, color: muted),
                 suffixIcon: _search.text.isEmpty
                     ? null
@@ -236,58 +239,51 @@ class _WorkersScreenState extends State<WorkersScreen> {
                         onPressed: () {
                           _search.clear();
                           setState(() {});
-                          _load();
                         },
                         icon: const Icon(Icons.close_rounded, color: muted),
                       ),
               ),
             ),
-            const SizedBox(height: 12),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _ProjectFilterChip(
-                    label: 'Tất cả công trình',
-                    selected: _projectFilter == null,
-                    onTap: () {
-                      setState(() => _projectFilter = null);
-                      _load();
-                    },
-                  ),
-                  ...widget.state.projects.map(
-                    (project) => Padding(
-                      padding: const EdgeInsets.only(left: 7),
-                      child: _ProjectFilterChip(
-                        label: project.name,
-                        selected: _projectFilter == project.id,
-                        onTap: () {
-                          setState(() => _projectFilter = project.id);
-                          _load();
-                        },
-                      ),
-                    ),
-                  ),
-                ],
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String?>(
+              value: _projectFilter,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Lọc theo dự án',
+                prefixIcon: Icon(Icons.apartment_rounded, size: 19, color: green),
+                isDense: true,
               ),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Tất cả dự án', overflow: TextOverflow.ellipsis)),
+                ...widget.state.projects.map(
+                  (project) => DropdownMenuItem<String?>(
+                    value: project.id,
+                    child: Text(project.name, overflow: TextOverflow.ellipsis),
+                  ),
+                ),
+              ],
+              onChanged: (value) {
+                setState(() => _projectFilter = value);
+                _load();
+              },
             ),
             const SizedBox(height: 14),
             if (_error != null) ErrorNotice(message: _error!, onRetry: _load),
             if (_loading && _workers.isEmpty)
               const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator(color: green)))
-            else if (_workers.isEmpty)
+            else if (_filteredWorkers.isEmpty)
               const EmptyPanel(
                 title: 'Chưa tìm thấy nhân công',
-                message: 'Thử đổi từ khóa, chọn bộ lọc khác hoặc bấm Thêm để tạo hồ sơ.',
+                message: 'Thử đổi từ khóa, chọn dự án khác hoặc bấm Thêm để tạo hồ sơ.',
                 icon: Icons.groups_outlined,
               )
             else
               WebPanel(
-                title: 'Danh sách (${_workers.length})',
+                title: 'Danh sách (${_filteredWorkers.length})',
                 icon: Icons.groups_2_outlined,
                 padding: EdgeInsets.zero,
                 child: Column(
-                  children: _workers.asMap().entries.map((entry) {
+                  children: _filteredWorkers.asMap().entries.map((entry) {
                     final idx = entry.key;
                     final worker = entry.value;
                     final meta = [worker.role, worker.phone].where((t) => t.isNotEmpty).join(' · ');

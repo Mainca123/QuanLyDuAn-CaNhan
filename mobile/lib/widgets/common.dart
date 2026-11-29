@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
@@ -35,6 +36,110 @@ const redBg = Color(0xFFFDECEC);
 String shortDate(String value) {
   final parsed = DateTime.tryParse(value);
   return parsed == null ? '—' : DateFormat('dd/MM').format(parsed);
+}
+
+/// Strips Vietnamese diacritics for fuzzy search ("chinh" -> matches "Chính").
+String normalizeVN(String input) {
+  const from = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ'
+      'ÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ';
+  const to = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd'
+      'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd';
+  final buf = StringBuffer();
+  for (var i = 0; i < input.length; i++) {
+    final ch = input[i];
+    final idx = from.indexOf(ch);
+    buf.write(idx >= 0 ? to[idx] : ch.toLowerCase());
+  }
+  return buf.toString().trim();
+}
+
+/// Auto-formats money input as 000.000.000 while typing.
+class ThousandsSeparatorInputFormatter extends TextInputFormatter {
+  const ThousandsSeparatorInputFormatter();
+
+  static String formatDigits(String raw) {
+    final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return '';
+    final cleaned = digits.replaceFirst(RegExp(r'^0+(?=\d)'), '');
+    final chars = cleaned.split('').reversed.toList();
+    final out = StringBuffer();
+    for (var i = 0; i < chars.length; i++) {
+      if (i > 0 && i % 3 == 0) out.write('.');
+      out.write(chars[i]);
+    }
+    return out.toString().split('').reversed.join();
+  }
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final formatted = formatDigits(newValue.text);
+    return TextEditingValue(
+      text: formatted,
+      selection: TextSelection.collapsed(offset: formatted.length),
+    );
+  }
+}
+
+class SelectProjectPrompt extends StatelessWidget {
+  const SelectProjectPrompt({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [heroStart, heroMid, heroEnd],
+          ),
+          borderRadius: BorderRadius.circular(17),
+        ),
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.apartment_rounded, color: Color(0xFFD4E9D6), size: 16),
+                SizedBox(width: 6),
+                Text('CHỌN CÔNG TRÌNH', style: TextStyle(color: Color(0xFFD4E9D6), fontSize: 11, letterSpacing: 1.3, fontWeight: FontWeight.w700)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Chọn công trình để xem chi tiết',
+              style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Bạn đang có ${state.projects.where((p) => !p.settled).length} công trình đang thi công. Chọn một công trình bên dưới để tránh thao tác nhầm.',
+              style: const TextStyle(color: Color(0xFFE1EDE5), fontSize: 13, height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            Material(
+              color: const Color(0xFFF8FBF7),
+              borderRadius: BorderRadius.circular(9),
+              child: InkWell(
+                onTap: () => showProjectPicker(context, state),
+                borderRadius: BorderRadius.circular(9),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                  child: Row(
+                    children: [
+                      Icon(Icons.list_alt_rounded, color: green, size: 18),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text('Chọn công trình...', style: TextStyle(color: Color(0xFF1C362B), fontSize: 14, fontWeight: FontWeight.w700)),
+                      ),
+                      Icon(Icons.keyboard_arrow_down_rounded, color: green, size: 20),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
 }
 
 String initials(String name) {

@@ -187,6 +187,13 @@ dialog::backdrop { background: #10251dbb; }
 .form-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
 .form-grid > * { min-width: 0; }
 .form-error { color: #a32e32; font-size: 14px; }
+.field-error { color: #a32e32; font-size: 12.5px; font-weight: 600; margin-top: 2px; }
+.field .input-invalid { border-color: #c73c41 !important; background: #fff9f9; }
+.multi-day-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.multi-day-cell { min-height: 36px; border: 1px solid #e1eae2; border-radius: 8px; background: #f8faf7; color: var(--ink); font-size: 13px; font-weight: 660; display: grid; place-items: center; }
+.multi-day-cell:hover { background: #e8f3ea; border-color: #7eb28e; }
+.multi-day-cell[aria-pressed=true] { background: var(--green); border-color: var(--green); color: #fff; }
+.multi-day-cell.outside { opacity: .45; }
 .notice { position: fixed; z-index: 8; right: 18px; bottom: 18px; max-width: min(400px, calc(100% - 36px)); padding: 11px 15px; border-radius: 10px; background: var(--forest); color: white; box-shadow: 0 4px 24px #122a2440; font-size: 14px; }
 .notice:empty, .mobile-nav { display: none; }
 

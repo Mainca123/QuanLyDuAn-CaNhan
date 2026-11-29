@@ -14,10 +14,11 @@ class AppState extends ChangeNotifier {
   int dataRevision = 0;
 
   Project? get selectedProject {
+    if (selectedProjectId == null || selectedProjectId!.isEmpty) return null;
     for (final project in projects) {
       if (project.id == selectedProjectId) return project;
     }
-    return projects.isEmpty ? null : projects.first;
+    return null;
   }
 
   Future<void> initialize() async {
@@ -69,8 +70,16 @@ class AppState extends ChangeNotifier {
 
   Future<void> refreshProjects({bool notify = true}) async {
     projects = await api.getProjects();
-    if (!projects.any((project) => project.id == selectedProjectId)) {
-      selectedProjectId = projects.isEmpty ? null : projects.first.id;
+    if (selectedProjectId != null && !projects.any((project) => project.id == selectedProjectId)) {
+      selectedProjectId = null;
+    }
+    if (selectedProjectId == null && projects.isNotEmpty) {
+      final ongoing = projects.where((p) => !p.settled).toList();
+      if (ongoing.length > 2) {
+        selectedProjectId = null;
+      } else {
+        selectedProjectId = ongoing.isNotEmpty ? ongoing.first.id : projects.first.id;
+      }
     }
     if (notify) notifyListeners();
   }

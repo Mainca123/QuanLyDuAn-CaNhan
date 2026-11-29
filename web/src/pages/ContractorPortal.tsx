@@ -41,6 +41,7 @@ import {
   moneyToWords,
   monthOffset,
   monthText,
+  normalizeVN,
   number,
   parseMoney,
   todayVN,
@@ -83,6 +84,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
     | { type: 'assign-workers' }
     | { type: 'entry'; entryType: EntryType; editing?: LedgerEntry }
     | { type: 'quick-attendance' }
+    | { type: 'multi-attendance' }
     | { type: 'settlement' }
     | { type: 'payroll' }
     | { type: 'worker-detail'; workerId: string }
@@ -124,6 +126,11 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
   const [fNote, setFNote] = useState('');
   const [fReceiptUrl, setFReceiptUrl] = useState('');
   const [fQuickUnits, setFQuickUnits] = useState<Record<string, number | ''>>({});
+  const [fMultiDates, setFMultiDates] = useState<Set<string>>(new Set());
+  const [fMultiMonth, setFMultiMonth] = useState(firstOfMonth(today));
+  const [fMultiWorkers, setFMultiWorkers] = useState<Set<string>>(new Set());
+  const [fMultiUnit, setFMultiUnit] = useState<number>(1);
+  const [fFieldErrors, setFFieldErrors] = useState<Record<string, string>>({});
   const [fError, setFError] = useState('');
 
   // Global Confirm dialog
@@ -164,8 +171,8 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
     setWorkers(wList);
     setCategories(cList);
     if (!keepSelection) {
-      const ongoing = pList.filter((p) => !p.settled && p.startDate <= today);
-      setActiveProjectId(ongoing.length === 1 ? ongoing[0].id : '');
+      const ongoing = pList.filter((p) => !p.settled);
+      setActiveProjectId(ongoing.length > 2 ? '' : (ongoing[0]?.id ?? pList[0]?.id ?? ''));
     } else if (activeProjectId && !pList.some((p) => p.id === activeProjectId)) {
       setActiveProjectId('');
     }
@@ -231,13 +238,14 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
   function openEntryModal(entryType: EntryType, editing?: LedgerEntry) {
     setFName(editing?.title ?? '');
     setFAmount(editing ? formatMoneyText(editing.amount) : '');
-    setFCategoryId(editing?.categoryId ?? categories[0]?.id ?? '');
+    setFCategoryId(editing?.categoryId ?? '');
     setFWorkerId(editing?.workerId ?? '');
     setFDate(editing?.entryDate ?? today);
     setFPaidState(editing?.paidAt ? 'paid' : 'unpaid');
     setFPaidDate(editing?.paidAt || today);
     setFNote(editing?.note ?? '');
     setFReceiptUrl(editing?.receiptUrl ?? '');
+    setFFieldErrors({});
     setFError('');
     setModal({ type: 'entry', entryType, editing });
   }
@@ -253,8 +261,23 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
     }
     setFDate(today);
     setFQuickUnits(map);
+    setFFieldErrors({});
     setFError('');
     setModal({ type: 'quick-attendance' });
+  }
+
+  function openMultiAttendance() {
+    if (!activeProject || !projectWorkerList.length) {
+      notify('Dự án này chưa có nhân công. Hãy bấm "Thêm thợ vào dự án" trước.');
+      return;
+    }
+    setFMultiDates(new Set([chosenDate || today]));
+    setFMultiMonth(firstOfMonth(chosenDate || today));
+    setFMultiWorkers(new Set(projectWorkerList.map((w) => w.id)));
+    setFMultiUnit(1);
+    setFFieldErrors({});
+    setFError('');
+    setModal({ type: 'multi-attendance' });
   }
 
   async function openSettlement() {
@@ -298,12 +321,12 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
     ['finance', 'Chi phí', <Wallet size={18} />],
   ];
 
-  // Filtered workers
+  // Filtered workers (fuzzy diacritic-insensitive search)
   const filteredWorkers = useMemo(() => {
-    const q = workersSearch.trim().toLowerCase();
+    const q = normalizeVN(workersSearch);
     return workers.filter((w) => {
       if (workersProjectFilter && !(w.projectIds ?? []).includes(workersProjectFilter)) return false;
-      if (q && !`${w.name} ${w.role}`.toLowerCase().includes(q)) return false;
+      if (q && !normalizeVN(`${w.name} ${w.role} ${w.phone}`).includes(q)) return false;
       return true;
     });
   }, [workers, workersSearch, workersProjectFilter]);
@@ -750,15 +773,8 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                       <button type="button" className="btn primary" onClick={openQuickAttendance}>
                         <Check size={16} /> Chấm công hôm nay
                       </button>
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => {
-                          setFDate(chosenDate);
-                          openQuickAttendance();
-                        }}
-                      >
-                        <Calendar size={16} /> Chấm ngày đang chọn
+                      <button type="button" className="btn" onClick={openMultiAttendance}>
+                        <Calendar size={16} /> Chấm công nhiều ngày
                       </button>
                     </section>
                   )}
@@ -1428,26 +1444,28 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
         <div className="modal-backdrop">
           <div className="modal-card">
             <form
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
+                const errs: Record<string, string> = {};
                 const amount = parseMoney(fAmount);
-                if (!amount) {
-                  setFError('Nhập số tiền lớn hơn 0.');
+                if (modal.entryType !== 'EXPENSE' && !fWorkerId) errs.worker = 'Không được bỏ trống';
+                if (modal.entryType !== 'ADVANCE' && !fName.trim()) errs.title = 'Không được bỏ trống';
+                if (modal.entryType !== 'ADVANCE' && !fCategoryId) errs.category = 'Không được bỏ trống';
+                if (!amount) errs.amount = 'Không được bỏ trống';
+                if (!fDate) errs.date = 'Không được bỏ trống';
+                const paidAt = modal.entryType === 'OUTLAY' && fPaidState === 'paid' ? fPaidDate : '';
+                if (modal.entryType === 'OUTLAY' && fPaidState === 'paid' && !fPaidDate) {
+                  errs.paidDate = 'Không được bỏ trống';
+                } else if (paidAt && fDate && paidAt < fDate) {
+                  errs.paidDate = 'Ngày trả phải từ ngày chi hộ trở đi';
+                }
+                if (Object.keys(errs).length > 0) {
+                  setFFieldErrors(errs);
+                  setFError('');
                   return;
                 }
-                if (modal.entryType !== 'ADVANCE' && !fName.trim()) {
-                  setFError('Nhập nội dung giao dịch.');
-                  return;
-                }
-                if (modal.entryType !== 'EXPENSE' && !fWorkerId) {
-                  setFError('Chọn nhân công.');
-                  return;
-                }
-                const paidAt = modal.entryType === 'OUTLAY' && fPaidState === 'paid' ? fPaidDate || fDate : '';
-                if (paidAt && paidAt < fDate) {
-                  setFError('Ngày trả tiền phải từ ngày chi hộ trở đi.');
-                  return;
-                }
+                setFFieldErrors({});
                 askConfirm('Xác nhận lưu giao dịch?', `Lưu khoản ${money(amount)} cho dự án ${activeProject.name}?`, async () => {
                   const payload = {
                     projectId: activeProject.id,
@@ -1488,45 +1506,73 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
               <div className="dialog-body">
                 {modal.entryType !== 'EXPENSE' && (
                   <div className="field">
-                    <label>Chọn nhân công</label>
-                    <select value={fWorkerId} onChange={(e) => setFWorkerId(e.target.value)} required>
-                      <option value="">-- Chọn người --</option>
+                    <label>Chọn nhân công *</label>
+                    <select
+                      className={fFieldErrors.worker ? 'input-invalid' : ''}
+                      value={fWorkerId}
+                      onChange={(e) => {
+                        setFWorkerId(e.target.value);
+                        setFFieldErrors((p) => ({ ...p, worker: '' }));
+                      }}
+                    >
+                      <option value=""> </option>
                       {projectWorkerList.map((w) => (
                         <option key={w.id} value={w.id}>
                           {w.name} {w.role ? `· ${w.role}` : ''}
                         </option>
                       ))}
                     </select>
+                    {fFieldErrors.worker && <span className="field-error">{fFieldErrors.worker}</span>}
                   </div>
                 )}
                 {modal.entryType !== 'ADVANCE' && (
                   <>
                     <div className="field">
-                      <label>Nội dung</label>
-                      <input value={fName} onChange={(e) => setFName(e.target.value)} required />
+                      <label>Nội dung *</label>
+                      <input
+                        className={fFieldErrors.title ? 'input-invalid' : ''}
+                        value={fName}
+                        onChange={(e) => {
+                          setFName(e.target.value);
+                          setFFieldErrors((p) => ({ ...p, title: '' }));
+                        }}
+                      />
+                      {fFieldErrors.title && <span className="field-error">{fFieldErrors.title}</span>}
                     </div>
                     <div className="field">
-                      <label>Danh mục</label>
-                      <select value={fCategoryId} onChange={(e) => setFCategoryId(e.target.value)} required>
+                      <label>Danh mục *</label>
+                      <select
+                        className={fFieldErrors.category ? 'input-invalid' : ''}
+                        value={fCategoryId}
+                        onChange={(e) => {
+                          setFCategoryId(e.target.value);
+                          setFFieldErrors((p) => ({ ...p, category: '' }));
+                        }}
+                      >
+                        <option value=""> </option>
                         {categories.map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.name}
                           </option>
                         ))}
                       </select>
+                      {fFieldErrors.category && <span className="field-error">{fFieldErrors.category}</span>}
                     </div>
                   </>
                 )}
                 <div className="field">
-                  <label>Số tiền (₫)</label>
+                  <label>Số tiền (₫) *</label>
                   <div className="money-wrap">
                     <input
-                      className="money-input"
+                      className={`money-input ${fFieldErrors.amount ? 'input-invalid' : ''}`}
                       value={fAmount}
-                      onChange={(e) => setFAmount(formatMoneyText(e.target.value))}
+                      onChange={(e) => {
+                        setFAmount(formatMoneyText(e.target.value));
+                        setFFieldErrors((p) => ({ ...p, amount: '' }));
+                      }}
                       placeholder="Ví dụ 500.000"
-                      required
                     />
+                    {fFieldErrors.amount && <span className="field-error">{fFieldErrors.amount}</span>}
                     {parseMoney(fAmount) > 0 && <div className="money-words">{moneyToWords(fAmount)}</div>}
                     <div className="money-chips">
                       {[100000, 500000, 1000000].map((step) => (
@@ -1534,7 +1580,10 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                           key={step}
                           type="button"
                           className="money-chip"
-                          onClick={() => setFAmount(formatMoneyText(parseMoney(fAmount) + step))}
+                          onClick={() => {
+                            setFAmount(formatMoneyText(parseMoney(fAmount) + step));
+                            setFFieldErrors((p) => ({ ...p, amount: '' }));
+                          }}
                         >
                           +{step === 1000000 ? '1 triệu' : `${step / 1000} nghìn`}
                         </button>
@@ -1546,8 +1595,17 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                   </div>
                 </div>
                 <div className="field">
-                  <label>Ngày ghi nhận</label>
-                  <input type="date" value={fDate} onChange={(e) => setFDate(e.target.value)} required />
+                  <label>Ngày ghi nhận *</label>
+                  <input
+                    type="date"
+                    className={fFieldErrors.date ? 'input-invalid' : ''}
+                    value={fDate}
+                    onChange={(e) => {
+                      setFDate(e.target.value);
+                      setFFieldErrors((p) => ({ ...p, date: '' }));
+                    }}
+                  />
+                  {fFieldErrors.date && <span className="field-error">{fFieldErrors.date}</span>}
                 </div>
                 {modal.entryType !== 'ADVANCE' && (
                   <div className="field">
@@ -1684,7 +1742,9 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                     return (
                       <div key={w.id} className="quick-att-row">
                         <div className="worker-info">
-                          <span className="avatar">{workerInitials(w.name)}</span>
+                          <span className="avatar">
+                            {w.avatarUrl ? <img src={w.avatarUrl} alt={w.name} /> : workerInitials(w.name)}
+                          </span>
                           <div>
                             <strong>{w.name}</strong>
                             <small>{w.role || 'Nhân công'}</small>
@@ -1723,6 +1783,199 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                 </button>
                 <button type="submit" className="btn primary">
                   Lưu chấm công
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {modal?.type === 'multi-attendance' && activeProject && (
+        <div className="modal-backdrop">
+          <div className="modal-card wide">
+            <form
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                const errs: Record<string, string> = {};
+                if (fMultiDates.size === 0) errs.dates = 'Không được bỏ trống';
+                if (fMultiWorkers.size === 0) errs.workers = 'Không được bỏ trống';
+                if (Object.keys(errs).length > 0) {
+                  setFFieldErrors(errs);
+                  return;
+                }
+                setFFieldErrors({});
+                const dates = Array.from(fMultiDates).sort();
+                const workerIds = Array.from(fMultiWorkers);
+                const records: { workerId: string; workDate: string; units: number; note: string }[] = [];
+                for (const d of dates) {
+                  for (const wId of workerIds) {
+                    records.push({ workerId: wId, workDate: d, units: fMultiUnit, note: '' });
+                  }
+                }
+                askConfirm(
+                  'Xác nhận chấm công nhiều ngày?',
+                  `Áp dụng ${fMultiUnit === 0 ? 'Nghỉ' : `${number(fMultiUnit)} công`} cho ${workerIds.length} nhân công trong ${dates.length} ngày (${records.length} bản ghi)?`,
+                  async () => {
+                    await api('/attendance/batch', {
+                      method: 'POST',
+                      body: JSON.stringify({ projectId: activeProject.id, records, replace: false }),
+                    });
+                    setModal(null);
+                    setChosenDate(dates[dates.length - 1]);
+                    setShownMonth(firstOfMonth(dates[dates.length - 1]));
+                    await refreshSummary();
+                    notify(`Đã lưu chấm công cho ${workerIds.length} người trong ${dates.length} ngày.`);
+                  }
+                );
+              }}
+            >
+              <div className="dialog-head">
+                <h2>Chấm công nhiều ngày</h2>
+              </div>
+              <div className="dialog-body">
+                <div className="field">
+                  <div className="settle-batch-top">
+                    <label>1. Chọn các ngày chấm công * ({fMultiDates.size} ngày)</label>
+                    <div className="month-controls">
+                      <button
+                        type="button"
+                        className="btn icon-btn"
+                        onClick={() => setFMultiMonth(monthOffset(fMultiMonth, -1))}
+                      >
+                        <ChevronLeft size={15} />
+                      </button>
+                      <span className="month-label">{monthText(fMultiMonth)}</span>
+                      <button
+                        type="button"
+                        className="btn icon-btn"
+                        onClick={() => setFMultiMonth(monthOffset(fMultiMonth, 1))}
+                      >
+                        <ChevronRight size={15} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="multi-day-grid">
+                    {weekdays.map((d) => (
+                      <span key={d} className="month-weekday">
+                        {d}
+                      </span>
+                    ))}
+                    {calendarDates(fMultiMonth).map((day) => {
+                      const nextM = monthOffset(fMultiMonth, 1);
+                      const outside = day < fMultiMonth || day >= nextM;
+                      const selected = fMultiDates.has(day);
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          className={`multi-day-cell ${outside ? 'outside' : ''}`}
+                          aria-pressed={selected}
+                          onClick={() => {
+                            setFMultiDates((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(day)) next.delete(day);
+                              else next.add(day);
+                              return next;
+                            });
+                            setFFieldErrors((p) => ({ ...p, dates: '' }));
+                          }}
+                        >
+                          {Number(day.slice(8))}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {fFieldErrors.dates && <span className="field-error">{fFieldErrors.dates}</span>}
+                </div>
+
+                <div className="field">
+                  <label>2. Mức công áp dụng *</label>
+                  <div className="unit-group">
+                    {(
+                      [
+                        [1, 'Cả ngày (1 công)', ''],
+                        [0.5, 'Nửa ngày (0.5 công)', 'half'],
+                        [0, 'Nghỉ (0 công)', 'off'],
+                      ] as const
+                    ).map(([u, label, cls]) => (
+                      <button
+                        key={u}
+                        type="button"
+                        className={`unit-btn ${cls}`}
+                        aria-pressed={fMultiUnit === u}
+                        onClick={() => setFMultiUnit(u)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="field">
+                  <div className="settle-batch-top">
+                    <label>3. Chọn nhân công * ({fMultiWorkers.size}/{projectWorkerList.length})</label>
+                    <div className="panel-actions">
+                      <button
+                        type="button"
+                        className="btn compact"
+                        onClick={() => {
+                          setFMultiWorkers(new Set(projectWorkerList.map((w) => w.id)));
+                          setFFieldErrors((p) => ({ ...p, workers: '' }));
+                        }}
+                      >
+                        Chọn tất cả
+                      </button>
+                      <button
+                        type="button"
+                        className="btn compact"
+                        onClick={() => setFMultiWorkers(new Set())}
+                      >
+                        Bỏ chọn
+                      </button>
+                    </div>
+                  </div>
+                  <div className="quick-att-list">
+                    {projectWorkerList.map((w) => {
+                      const checked = fMultiWorkers.has(w.id);
+                      return (
+                        <label key={w.id} className="quick-att-row" style={{ cursor: 'pointer' }}>
+                          <div className="worker-info">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              style={{ width: 18, minHeight: 18, margin: 0, accentColor: 'var(--green)' }}
+                              onChange={(e) => {
+                                setFMultiWorkers((prev) => {
+                                  const next = new Set(prev);
+                                  if (e.target.checked) next.add(w.id);
+                                  else next.delete(w.id);
+                                  return next;
+                                });
+                                setFFieldErrors((p) => ({ ...p, workers: '' }));
+                              }}
+                            />
+                            <span className="avatar">
+                              {w.avatarUrl ? <img src={w.avatarUrl} alt={w.name} /> : workerInitials(w.name)}
+                            </span>
+                            <div>
+                              <strong>{w.name}</strong>
+                              <small>{w.role || 'Nhân công'}</small>
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {fFieldErrors.workers && <span className="field-error">{fFieldErrors.workers}</span>}
+                </div>
+              </div>
+              <div className="dialog-foot">
+                <button type="button" className="btn" onClick={() => setModal(null)}>
+                  Hủy
+                </button>
+                <button type="submit" className="btn primary">
+                  Lưu chấm công nhiều ngày
                 </button>
               </div>
             </form>

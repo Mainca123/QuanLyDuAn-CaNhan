@@ -139,13 +139,46 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     }
   }
 
+  Future<void> _openMultiDayAttendance() async {
+    final project = widget.state.selectedProject;
+    if (project == null) return;
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (context) => _MultiDayAttendanceSheet(
+        api: widget.state.api,
+        project: project,
+        workers: _workers,
+        initialDate: _selectedDate ?? DateTime.now(),
+      ),
+    );
+    if (saved == true) {
+      widget.state.dataChanged();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã lưu chấm công nhiều ngày.'), behavior: SnackBarBehavior.floating),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final project = widget.state.selectedProject;
     if (project == null) {
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: EmptyPanel(title: 'Chưa có công trình', message: 'Chọn công trình để xem lịch chấm công.', icon: Icons.event_busy_outlined),
+      return ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          const Text('Chấm công', style: TextStyle(color: ink, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+          const SizedBox(height: 10),
+          if (widget.state.projects.isNotEmpty)
+            SelectProjectPrompt(state: widget.state)
+          else
+            const EmptyPanel(title: 'Chưa có công trình', message: 'Chọn công trình để xem lịch chấm công.', icon: Icons.event_busy_outlined),
+        ],
       );
     }
     final shifts = _summary?.shifts ?? const <AttendanceRecord>[];
@@ -178,9 +211,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 const SizedBox(width: 9),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => _openAttendance(chooseDate: false, presetDate: _selectedDate ?? DateTime.now()),
-                    icon: const Icon(Icons.calendar_today_outlined, size: 16, color: green),
-                    label: const Text('Chấm ngày chọn', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onPressed: _openMultiDayAttendance,
+                    icon: const Icon(Icons.calendar_month_outlined, size: 17, color: green),
+                    label: const Text('Chấm nhiều ngày', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
               ],
@@ -311,7 +344,6 @@ class _AttendanceEntrySheet extends StatefulWidget {
 
 class _AttendanceEntrySheetState extends State<_AttendanceEntrySheet> {
   late final Map<String, double> _units;
-  late final Map<String, TextEditingController> _notes;
   bool _saving = false;
   String? _error;
 
@@ -320,15 +352,6 @@ class _AttendanceEntrySheetState extends State<_AttendanceEntrySheet> {
     super.initState();
     final existing = {for (final record in widget.existing) record.workerId: record};
     _units = {for (final worker in widget.workers) worker.id: existing[worker.id]?.units ?? 1};
-    _notes = {for (final worker in widget.workers) worker.id: TextEditingController(text: existing[worker.id]?.note ?? '')};
-  }
-
-  @override
-  void dispose() {
-    for (final controller in _notes.values) {
-      controller.dispose();
-    }
-    super.dispose();
   }
 
   Future<void> _save() async {
@@ -345,7 +368,7 @@ class _AttendanceEntrySheetState extends State<_AttendanceEntrySheet> {
                   'workerId': worker.id,
                   'workDate': dayKey(widget.date),
                   'units': _units[worker.id] ?? 0,
-                  'note': _notes[worker.id]!.text.trim(),
+                  'note': '',
                 })
             .toList(),
       );
@@ -375,42 +398,49 @@ class _AttendanceEntrySheetState extends State<_AttendanceEntrySheet> {
                 const EmptyPanel(title: 'Chưa có nhân công trong công trình', message: 'Hãy thêm nhân công vào công trình trước khi chấm công.', icon: Icons.groups_outlined)
               else
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 400),
-                  child: ListView(
+                  constraints: const BoxConstraints(maxHeight: 410),
+                  child: ListView.builder(
                     shrinkWrap: true,
-                    children: widget.workers
-                        .map((worker) => Container(
-                              margin: const EdgeInsets.only(bottom: 10),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(color: canvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: line)),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
+                    itemCount: widget.workers.length,
+                    itemBuilder: (context, idx) {
+                      final worker = widget.workers[idx];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(11),
+                        decoration: BoxDecoration(color: canvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: line)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                AvatarBadge(name: worker.name, avatarUrl: worker.avatarUrl, index: idx, size: 38),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Expanded(child: Text(worker.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14))),
-                                      if (worker.role.isNotEmpty) Text(worker.role, style: const TextStyle(color: muted, fontSize: 12)),
+                                      Text(worker.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14)),
+                                      if (worker.role.isNotEmpty)
+                                        Text(worker.role, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: muted, fontSize: 12)),
                                     ],
                                   ),
-                                  const SizedBox(height: 8),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: [
-                                      _UnitChip(label: 'Cả ngày (1)', selected: _units[worker.id] == 1, onTap: () => setState(() => _units[worker.id] = 1)),
-                                      _UnitChip(label: 'Nửa ngày (0.5)', selected: _units[worker.id] == 0.5, onTap: () => setState(() => _units[worker.id] = 0.5)),
-                                      _UnitChip(label: 'Nghỉ (0)', selected: _units[worker.id] == 0, onTap: () => setState(() => _units[worker.id] = 0)),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  TextField(
-                                    controller: _notes[worker.id],
-                                    decoration: const InputDecoration(hintText: 'Ghi chú (không bắt buộc)', isDense: true),
-                                  ),
-                                ],
-                              ),
-                            ))
-                        .toList(),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                _UnitChip(label: 'Cả ngày (1)', selected: _units[worker.id] == 1, onTap: () => setState(() => _units[worker.id] = 1)),
+                                _UnitChip(label: 'Nửa ngày (0.5)', selected: _units[worker.id] == 0.5, onTap: () => setState(() => _units[worker.id] = 0.5)),
+                                _UnitChip(label: 'Nghỉ (0)', selected: _units[worker.id] == 0, onTap: () => setState(() => _units[worker.id] = 0)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
               const SizedBox(height: 12),
@@ -428,6 +458,227 @@ class _AttendanceEntrySheetState extends State<_AttendanceEntrySheet> {
           ),
         ),
       );
+}
+
+class _MultiDayAttendanceSheet extends StatefulWidget {
+  const _MultiDayAttendanceSheet({
+    required this.api,
+    required this.project,
+    required this.workers,
+    required this.initialDate,
+  });
+
+  final ApiService api;
+  final Project project;
+  final List<Worker> workers;
+  final DateTime initialDate;
+
+  @override
+  State<_MultiDayAttendanceSheet> createState() => _MultiDayAttendanceSheetState();
+}
+
+class _MultiDayAttendanceSheetState extends State<_MultiDayAttendanceSheet> {
+  late DateTime _month;
+  late final Set<String> _selectedDates;
+  late final Set<String> _selectedWorkers;
+  double _unit = 1;
+  bool _saving = false;
+  String? _datesError;
+  String? _workersError;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _month = DateTime(widget.initialDate.year, widget.initialDate.month, 1);
+    _selectedDates = {dayKey(widget.initialDate)};
+    _selectedWorkers = widget.workers.map((w) => w.id).toSet();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _datesError = _selectedDates.isEmpty ? 'Không được bỏ trống' : null;
+      _workersError = _selectedWorkers.isEmpty ? 'Không được bỏ trống' : null;
+    });
+    if (_datesError != null || _workersError != null) return;
+
+    final sortedDates = _selectedDates.toList()..sort();
+    final records = <Map<String, dynamic>>[];
+    for (final d in sortedDates) {
+      for (final wId in _selectedWorkers) {
+        records.add({'workerId': wId, 'workDate': d, 'units': _unit, 'note': ''});
+      }
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.api.batchAttendance(
+        projectId: widget.project.id,
+        replace: false,
+        records: records,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (error) {
+      setState(() {
+        _error = error.message;
+        _saving = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final first = DateTime(_month.year, _month.month, 1);
+    final leading = (first.weekday + 6) % 7;
+    final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    final cells = ((leading + daysInMonth + 6) ~/ 7) * 7;
+    const weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.88,
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                children: [
+                  const Text('Chấm công nhiều ngày', style: TextStyle(color: ink, fontSize: 19, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  const Text('Chọn nhiều ngày và nhiều nhân công để chấm cùng lúc.', style: TextStyle(color: muted, fontSize: 12.5)),
+                  if (_error != null) ...[const SizedBox(height: 10), ErrorNotice(message: _error!)],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(child: Text('1. Chọn ngày * (${_selectedDates.length} ngày)', style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14))),
+                      IconButton(
+                        onPressed: () => setState(() => _month = DateTime(_month.year, _month.month - 1, 1)),
+                        icon: const Icon(Icons.chevron_left_rounded, color: ink),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      Text('Tháng ${_month.month}/${_month.year}', style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 13)),
+                      IconButton(
+                        onPressed: () => setState(() => _month = DateTime(_month.year, _month.month + 1, 1)),
+                        icon: const Icon(Icons.chevron_right_rounded, color: ink),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: weekDays
+                        .map((d) => Expanded(child: Center(child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text(d, style: const TextStyle(color: muted, fontSize: 11.5, fontWeight: FontWeight.w700))))))
+                        .toList(),
+                  ),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: cells,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, mainAxisExtent: 38, crossAxisSpacing: 4, mainAxisSpacing: 4),
+                    itemBuilder: (context, index) {
+                      final day = index - leading + 1;
+                      if (day < 1 || day > daysInMonth) return const SizedBox.shrink();
+                      final key = dayKey(DateTime(_month.year, _month.month, day));
+                      final selected = _selectedDates.contains(key);
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => setState(() {
+                          if (selected) {
+                            _selectedDates.remove(key);
+                          } else {
+                            _selectedDates.add(key);
+                          }
+                          _datesError = null;
+                        }),
+                        child: Container(
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: selected ? green : const Color(0xFFF8FAF7),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: selected ? green : const Color(0xFFE1EAE2)),
+                          ),
+                          child: Text('$day', style: TextStyle(color: selected ? Colors.white : ink, fontWeight: FontWeight.w700, fontSize: 13)),
+                        ),
+                      );
+                    },
+                  ),
+                  if (_datesError != null)
+                    Padding(padding: const EdgeInsets.only(top: 6), child: Text(_datesError!, style: const TextStyle(color: red, fontSize: 12, fontWeight: FontWeight.w600))),
+                  const SizedBox(height: 14),
+                  const Text('2. Mức công áp dụng *', style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      _UnitChip(label: 'Cả ngày (1)', selected: _unit == 1, onTap: () => setState(() => _unit = 1)),
+                      _UnitChip(label: 'Nửa ngày (0.5)', selected: _unit == 0.5, onTap: () => setState(() => _unit = 0.5)),
+                      _UnitChip(label: 'Nghỉ (0)', selected: _unit == 0, onTap: () => setState(() => _unit = 0)),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(child: Text('3. Chọn nhân công * (${_selectedWorkers.length}/${widget.workers.length})', style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14))),
+                      TextButton(
+                        onPressed: () => setState(() {
+                          if (_selectedWorkers.length == widget.workers.length) {
+                            _selectedWorkers.clear();
+                          } else {
+                            _selectedWorkers.addAll(widget.workers.map((w) => w.id));
+                          }
+                          _workersError = null;
+                        }),
+                        style: TextButton.styleFrom(foregroundColor: green, visualDensity: VisualDensity.compact),
+                        child: Text(_selectedWorkers.length == widget.workers.length ? 'Bỏ chọn' : 'Chọn tất cả', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                  if (_workersError != null)
+                    Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(_workersError!, style: const TextStyle(color: red, fontSize: 12, fontWeight: FontWeight.w600))),
+                  ...widget.workers.asMap().entries.map((entry) {
+                    final idx = entry.key;
+                    final w = entry.value;
+                    final checked = _selectedWorkers.contains(w.id);
+                    return CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: checked,
+                      activeColor: green,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      secondary: AvatarBadge(name: w.name, avatarUrl: w.avatarUrl, index: idx, size: 36),
+                      title: Text(w.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 14)),
+                      subtitle: Text(w.role.isEmpty ? 'Nhân công' : w.role, style: const TextStyle(color: muted, fontSize: 12)),
+                      onChanged: (v) => setState(() {
+                        if (v == true) {
+                          _selectedWorkers.add(w.id);
+                        } else {
+                          _selectedWorkers.remove(w.id);
+                        }
+                        _workersError = null;
+                      }),
+                    );
+                  }),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: _saving
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Text('Lưu cho ${_selectedWorkers.length} người × ${_selectedDates.length} ngày'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _UnitChip extends StatelessWidget {

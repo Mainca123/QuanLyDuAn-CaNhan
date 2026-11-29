@@ -100,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final now = DateTime.now();
     DateTime startDate = now;
     DateTime? endDate;
+    final errors = <String, String>{};
 
     final created = await showModalBottomSheet<bool>(
       context: context,
@@ -118,13 +119,40 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   const Text('Tạo dự án mới', style: TextStyle(color: ink, fontSize: 19, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 12),
-                  TextField(controller: nameCtrl, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Tên công trình *')),
+                  TextField(
+                    controller: nameCtrl,
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (_) {
+                      if (errors.containsKey('name')) setSheetState(() => errors.remove('name'));
+                    },
+                    decoration: InputDecoration(labelText: 'Tên công trình *', errorText: errors['name']),
+                  ),
                   const SizedBox(height: 10),
-                  TextField(controller: placeCtrl, decoration: const InputDecoration(labelText: 'Địa điểm thi công')),
+                  TextField(
+                    controller: placeCtrl,
+                    onChanged: (_) {
+                      if (errors.containsKey('place')) setSheetState(() => errors.remove('place'));
+                    },
+                    decoration: InputDecoration(labelText: 'Địa điểm thi công *', errorText: errors['place']),
+                  ),
                   const SizedBox(height: 10),
-                  TextField(controller: budgetCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Ngân sách dự kiến (đ)', suffixText: 'đ')),
+                  TextField(
+                    controller: budgetCtrl,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: const [ThousandsSeparatorInputFormatter()],
+                    onChanged: (_) {
+                      if (errors.containsKey('budget')) setSheetState(() => errors.remove('budget'));
+                    },
+                    decoration: InputDecoration(
+                      labelText: 'Ngân sách dự kiến (đ) *',
+                      hintText: '500.000.000',
+                      suffixText: 'đ',
+                      errorText: errors['budget'],
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: InkWell(
@@ -139,7 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           },
                           borderRadius: BorderRadius.circular(9),
                           child: InputDecorator(
-                            decoration: const InputDecoration(labelText: 'Ngày bắt đầu', isDense: true),
+                            decoration: const InputDecoration(labelText: 'Ngày bắt đầu *', isDense: true),
                             child: Text(formatDate(dayKey(startDate)), style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 13.5)),
                           ),
                         ),
@@ -154,14 +182,19 @@ class _HomeScreenState extends State<HomeScreen> {
                               firstDate: DateTime(now.year - 3),
                               lastDate: DateTime(now.year + 5),
                             );
-                            if (picked != null) setSheetState(() => endDate = picked);
+                            if (picked != null) {
+                              setSheetState(() {
+                                endDate = picked;
+                                errors.remove('endDate');
+                              });
+                            }
                           },
                           borderRadius: BorderRadius.circular(9),
                           child: InputDecorator(
-                            decoration: const InputDecoration(labelText: 'Ngày kết thúc', isDense: true),
+                            decoration: InputDecoration(labelText: 'Ngày kết thúc *', isDense: true, errorText: errors['endDate']),
                             child: Text(
-                              endDate == null ? 'Chưa chọn' : formatDate(dayKey(endDate!)),
-                              style: TextStyle(color: endDate == null ? muted : ink, fontWeight: FontWeight.w700, fontSize: 13.5),
+                              endDate == null ? ' ' : formatDate(dayKey(endDate!)),
+                              style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 13.5),
                             ),
                           ),
                         ),
@@ -173,15 +206,27 @@ class _HomeScreenState extends State<HomeScreen> {
                     width: double.infinity,
                     child: FilledButton(
                       onPressed: () async {
-                        if (nameCtrl.text.trim().isEmpty) return;
+                        final budget = int.tryParse(budgetCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+                        final nextErr = <String, String>{};
+                        if (nameCtrl.text.trim().isEmpty) nextErr['name'] = 'Không được bỏ trống';
+                        if (placeCtrl.text.trim().isEmpty) nextErr['place'] = 'Không được bỏ trống';
+                        if (budget <= 0) nextErr['budget'] = 'Không được bỏ trống';
+                        if (endDate == null) nextErr['endDate'] = 'Không được bỏ trống';
+                        if (nextErr.isNotEmpty) {
+                          setSheetState(() {
+                            errors
+                              ..clear()
+                              ..addAll(nextErr);
+                          });
+                          return;
+                        }
                         try {
-                          final budget = int.tryParse(budgetCtrl.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
                           final proj = await widget.state.api.createProject(
                             name: nameCtrl.text.trim(),
                             place: placeCtrl.text.trim(),
                             budget: budget,
                             startDate: dayKey(startDate),
-                            endDate: endDate == null ? '' : dayKey(endDate!),
+                            endDate: dayKey(endDate!),
                           );
                           await widget.state.refreshProjects();
                           widget.state.selectProject(proj.id);
@@ -302,11 +347,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           const SizedBox(height: 12),
           if (project == null) ...[
-            const EmptyPanel(
-              title: 'Chưa có công trình',
-              message: 'Bấm "Tạo dự án" ở góc trên để bắt đầu quản lý công trình.',
-              icon: Icons.domain_disabled_outlined,
-            ),
+            if (widget.state.projects.isNotEmpty)
+              SelectProjectPrompt(state: widget.state)
+            else
+              const EmptyPanel(
+                title: 'Chưa có công trình',
+                message: 'Bấm "Tạo dự án" ở góc trên để bắt đầu quản lý công trình.',
+                icon: Icons.domain_disabled_outlined,
+              ),
           ] else ...[
             ProjectBanner(state: widget.state, project: project),
             if (_error != null) ...[
@@ -904,31 +952,77 @@ class _SettlementSheet extends StatefulWidget {
 
 class _SettlementSheetState extends State<_SettlementSheet> {
   final Map<String, TextEditingController> _rates = {};
+  final Map<String, String> _rateErrors = {};
+  final Set<String> _selected = {};
+  final TextEditingController _batchRate = TextEditingController();
+  late String _step; // 'rates' or 'summary'
   bool _saving = false;
-  bool _saved = false;
   String? _error;
+
+  List<SettlementRow> get _rows => widget.settlement?.rows ?? const <SettlementRow>[];
 
   @override
   void initState() {
     super.initState();
-    for (final row in widget.settlement?.rows ?? const <SettlementRow>[]) {
-      _rates[row.worker.id] = TextEditingController(text: row.dailyRate == 0 ? '' : '${row.dailyRate}');
+    for (final row in _rows) {
+      _rates[row.worker.id] = TextEditingController(
+        text: row.dailyRate == 0 ? '' : ThousandsSeparatorInputFormatter.formatDigits('${row.dailyRate}'),
+      );
+      _selected.add(row.worker.id);
     }
-    _saved = _rates.isNotEmpty && widget.settlement!.rows.every((row) => row.dailyRate > 0);
+    final allFilled = _rows.isNotEmpty && _rows.every((r) => r.units == 0 || r.dailyRate > 0);
+    _step = (widget.startAtFinalStep && allFilled) ? 'summary' : 'rates';
   }
 
   @override
   void dispose() {
+    _batchRate.dispose();
     for (final controller in _rates.values) {
       controller.dispose();
     }
     super.dispose();
   }
 
-  List<Map<String, dynamic>> _payload() => (widget.settlement?.rows ?? const <SettlementRow>[])
+  int _parseRate(String workerId) =>
+      int.tryParse(_rates[workerId]?.text.replaceAll(RegExp(r'[^0-9]'), '') ?? '') ?? 0;
+
+  void _applyBatchRate() {
+    final val = int.tryParse(_batchRate.text.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+    if (val <= 0 || _selected.isEmpty) return;
+    final formatted = ThousandsSeparatorInputFormatter.formatDigits('$val');
+    setState(() {
+      for (final id in _selected) {
+        _rates[id]?.text = formatted;
+        _rateErrors.remove(id);
+      }
+    });
+  }
+
+  void _goToSummary() {
+    final errs = <String, String>{};
+    for (final row in _rows) {
+      if (row.units > 0 && _parseRate(row.worker.id) <= 0) {
+        errs[row.worker.id] = 'Không được bỏ trống';
+      }
+    }
+    if (errs.isNotEmpty) {
+      setState(() {
+        _rateErrors
+          ..clear()
+          ..addAll(errs);
+      });
+      return;
+    }
+    setState(() {
+      _rateErrors.clear();
+      _step = 'summary';
+    });
+  }
+
+  List<Map<String, dynamic>> _payload() => _rows
       .map((row) => <String, dynamic>{
             'workerId': row.worker.id,
-            'dailyRate': int.tryParse(_rates[row.worker.id]?.text.replaceAll(RegExp(r'[^0-9]'), '') ?? '') ?? 0,
+            'dailyRate': _parseRate(row.worker.id),
           })
       .toList();
 
@@ -972,101 +1066,271 @@ class _SettlementSheetState extends State<_SettlementSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(18, 0, 18, 20 + MediaQuery.viewInsetsOf(context).bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Quyết toán nhân công', style: TextStyle(color: ink, fontSize: 19, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              Text(
-                widget.startAtFinalStep
-                    ? 'Đơn giá đã lưu. Xác nhận chốt để khóa chấm công và chi phí.'
-                    : 'Bước 1: nhập đơn giá ngày công và lưu trước khi chốt.',
-                style: const TextStyle(color: muted, fontSize: 13),
+  Widget build(BuildContext context) {
+    final totalNet = _rows.fold<int>(0, (sum, row) {
+      final rate = _parseRate(row.worker.id);
+      final gross = (row.units * rate).round();
+      return sum + (gross - row.advances + row.pendingOutlay);
+    });
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 20 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _step == 'rates' ? 'Bước 1 · Nhập lương 1 công' : 'Bước 2 · Tổng hợp quyết toán',
+                    style: const TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                StatusPill.amber(_step == 'rates' ? '1 / 2' : '2 / 2'),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _step == 'rates'
+                  ? 'Áp dụng nhanh mức lương chung hoặc nhập riêng từng nhân công.'
+                  : 'Kiểm tra tổng lương, bù trừ ứng tiền & chi hộ trước khi chốt.',
+              style: const TextStyle(color: muted, fontSize: 12.5),
+            ),
+            if (_error != null) ...[const SizedBox(height: 10), ErrorNotice(message: _error!)],
+            const SizedBox(height: 12),
+            if (_rows.isEmpty) ...[
+              const EmptyPanel(
+                title: 'Chưa có dữ liệu cần quyết toán',
+                message: 'Công trình chưa có nhân công phát sinh công, tạm ứng hoặc khoản chi hộ.',
               ),
-              if (_error != null) ...[const SizedBox(height: 10), ErrorNotice(message: _error!)],
               const SizedBox(height: 12),
-              if (_rates.isEmpty)
-                const EmptyPanel(
-                  title: 'Chưa có dữ liệu cần quyết toán',
-                  message: 'Công trình chưa có nhân công phát sinh công, tạm ứng hoặc khoản chi hộ.',
-                )
-              else
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 320),
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: (widget.settlement?.rows ?? const <SettlementRow>[])
-                        .map((row) => Container(
-                              margin: const EdgeInsets.only(bottom: 8),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(color: canvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: line)),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(row.worker.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14)),
-                                        const SizedBox(height: 2),
-                                        Text('${formatUnits(row.units)} công · Ứng ${formatMoney(row.advances)} đ', style: const TextStyle(color: muted, fontSize: 12)),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  SizedBox(
-                                    width: 124,
-                                    child: TextField(
-                                      controller: _rates[row.worker.id],
-                                      keyboardType: TextInputType.number,
-                                      decoration: const InputDecoration(labelText: 'Đơn giá/ngày', suffixText: 'đ', isDense: true),
-                                    ),
-                                  ),
-                                ],
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _saving ? null : () => _saveRates(finalize: true),
+                  icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                  label: const Text('Chốt công trình không phát sinh'),
+                ),
+              ),
+            ] else if (_step == 'rates') ...[
+              Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3F8F3),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFD4E5D7)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Áp dụng chung (${_selected.length}/${_rows.length} người)',
+                            style: const TextStyle(color: ink, fontSize: 12.5, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            if (_selected.length == _rows.length) {
+                              _selected.clear();
+                            } else {
+                              _selected.addAll(_rows.map((r) => r.worker.id));
+                            }
+                          }),
+                          style: TextButton.styleFrom(foregroundColor: green, visualDensity: VisualDensity.compact),
+                          child: Text(_selected.length == _rows.length ? 'Bỏ chọn' : 'Chọn hết', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _batchRate,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: const [ThousandsSeparatorInputFormatter()],
+                            decoration: const InputDecoration(hintText: 'Ví dụ: 450.000', suffixText: 'đ', isDense: true),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: _applyBatchRate,
+                          style: FilledButton.styleFrom(minimumSize: const Size(0, 40), padding: const EdgeInsets.symmetric(horizontal: 12)),
+                          child: const Text('Áp dụng'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 280),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: _rows.length,
+                  itemBuilder: (context, idx) {
+                    final row = _rows[idx];
+                    final checked = _selected.contains(row.worker.id);
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: canvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: line)),
+                      child: Row(
+                        children: [
+                          Checkbox(
+                            value: checked,
+                            activeColor: green,
+                            visualDensity: VisualDensity.compact,
+                            onChanged: (v) => setState(() => v == true ? _selected.add(row.worker.id) : _selected.remove(row.worker.id)),
+                          ),
+                          AvatarBadge(name: row.worker.name, avatarUrl: row.worker.avatarUrl, index: idx, size: 34),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(row.worker.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 13.5)),
+                                Text('${formatUnits(row.units)} công · Ứng ${formatMoney(row.advances)} đ', style: const TextStyle(color: muted, fontSize: 11.5)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SizedBox(
+                            width: 120,
+                            child: TextField(
+                              controller: _rates[row.worker.id],
+                              keyboardType: TextInputType.number,
+                              inputFormatters: const [ThousandsSeparatorInputFormatter()],
+                              onChanged: (_) {
+                                if (_rateErrors.containsKey(row.worker.id)) {
+                                  setState(() => _rateErrors.remove(row.worker.id));
+                                }
+                              },
+                              decoration: InputDecoration(
+                                hintText: '0',
+                                suffixText: 'đ',
+                                isDense: true,
+                                errorText: _rateErrors[row.worker.id],
                               ),
-                            ))
-                        .toList(),
-                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
+              ),
               const SizedBox(height: 12),
-              if (_rates.isNotEmpty)
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _saving ? null : () => _saveRates(finalize: false),
-                    child: _saving
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : Text(_saved ? 'Lưu lại đơn giá' : 'Bước 1 · Lưu đơn giá'),
-                  ),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : _goToSummary,
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                  label: const Text('Tiếp tục xem tổng hợp'),
                 ),
-              if (_rates.isEmpty) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: _saving ? null : () => _saveRates(finalize: true),
-                    icon: const Icon(Icons.lock_outline_rounded, size: 18),
-                    label: const Text('Chốt công trình không phát sinh'),
-                  ),
+              ),
+            ] else ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 300),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: _rows.length,
+                  itemBuilder: (context, idx) {
+                    final row = _rows[idx];
+                    final rate = _parseRate(row.worker.id);
+                    final gross = (row.units * rate).round();
+                    final net = gross - row.advances + row.pendingOutlay;
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(11),
+                      decoration: BoxDecoration(color: canvas, borderRadius: BorderRadius.circular(12), border: Border.all(color: line)),
+                      child: Row(
+                        children: [
+                          AvatarBadge(name: row.worker.name, avatarUrl: row.worker.avatarUrl, index: idx, size: 36),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(row.worker.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14)),
+                                Text('${formatUnits(row.units)} công × ${formatMoney(rate)} đ = ${formatMoney(gross)} đ', style: const TextStyle(color: muted, fontSize: 11.5)),
+                                if (row.advances > 0 || row.pendingOutlay > 0)
+                                  Text(
+                                    [
+                                      if (row.advances > 0) 'Ứng -${formatMoney(row.advances)} đ',
+                                      if (row.pendingOutlay > 0) 'Chi hộ +${formatMoney(row.pendingOutlay)} đ',
+                                    ].join(' · '),
+                                    style: const TextStyle(color: muted, fontSize: 11.5),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              const Text('Thực nhận', style: TextStyle(color: muted, fontSize: 10.5)),
+                              Text('${formatMoney(net)} đ', style: TextStyle(color: net < 0 ? red : green, fontWeight: FontWeight.w800, fontSize: 14)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
-              ],
-              if (_saved && _rates.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _saving ? null : () => _saveRates(finalize: true),
-                    style: FilledButton.styleFrom(backgroundColor: orange),
-                    icon: const Icon(Icons.lock_outline_rounded, size: 18),
-                    label: const Text('Bước 2 · Chốt quyết toán'),
-                  ),
+              ),
+              Container(
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(color: mint, borderRadius: BorderRadius.circular(10)),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Tổng thực nhận', style: TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 13.5)),
+                    Text('${formatMoney(totalNet)} đ', style: const TextStyle(color: green, fontWeight: FontWeight.w800, fontSize: 15)),
+                  ],
                 ),
-              ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _saving ? null : () => setState(() => _step = 'rates'),
+                      child: const Text('← Sửa đơn giá'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _saving ? null : () => _saveRates(finalize: false),
+                      child: const Text('Lưu tạm'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : () => _saveRates(finalize: true),
+                  style: FilledButton.styleFrom(backgroundColor: orange),
+                  icon: _saving
+                      ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.lock_outline_rounded, size: 18),
+                  label: const Text('Chốt quyết toán dự án'),
+                ),
+              ),
             ],
-          ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }

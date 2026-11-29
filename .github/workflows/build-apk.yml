@@ -46,6 +46,11 @@ jobs:
           if [ ! -d android ]; then
             flutter create --platforms=android --org com.quanlyduan .
           fi
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q 'android.permission.INTERNET' "$MANIFEST"; then
+            sed -i 's|<manifest[^>]*>|&\n    <uses-permission android:name="android.permission.INTERNET" />|' "$MANIFEST"
+          fi
+          sed -i 's|android:label="[^"]*"|android:label="Công Trình"|' "$MANIFEST"
           flutter pub get
           flutter build apk --release \
             --dart-define="API_BASE_URL=${API_URL}" \

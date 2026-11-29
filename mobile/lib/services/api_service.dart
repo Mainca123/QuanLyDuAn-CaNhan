@@ -21,7 +21,7 @@ class ApiService {
 
   static const String configuredBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:4000/api',
+    defaultValue: 'https://quanlyduan-canhan.onrender.com/api',
   );
 
   final http.Client _client;

@@ -168,6 +168,10 @@ h1 { font-size: clamp(1.65rem, 2.55vw, 2.15rem); font-weight: 760; letter-spacin
 .empty svg { margin-bottom: 6px; color: #547968; }
 .field { display: grid; gap: 6px; min-width: 0; }
 .field label { font-size: 14px; font-weight: 690; }
+.password-wrap { position: relative; display: flex; align-items: center; }
+.password-wrap input { padding-right: 44px; }
+.password-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); display: inline-grid; place-items: center; cursor: pointer; }
+.password-toggle:hover { background: #eef4ef; color: var(--ink); }
 input, textarea, select { width: 100%; min-width: 0; border: 1px solid #d7e2d9; border-radius: 8px; background: #fff; padding: 9px 11px; min-height: 43px; color: var(--ink); }
 input[type=date] { display: block; }
 select { padding-right: 12px; text-overflow: ellipsis; }

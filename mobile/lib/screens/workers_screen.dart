@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../app_state.dart';
 import '../models/models.dart';
@@ -82,36 +84,83 @@ class _WorkersScreenState extends State<WorkersScreen> {
     final name = TextEditingController();
     final role = TextEditingController();
     final phone = TextEditingController();
+    final picker = ImagePicker();
+    XFile? pickedAvatar;
+
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Thêm nhân công mới', style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 18)),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Họ và tên *')),
-              const SizedBox(height: 10),
-              TextField(controller: role, decoration: const InputDecoration(labelText: 'Vai trò / nghề')),
-              const SizedBox(height: 10),
-              TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Số điện thoại')),
-            ],
+      builder: (context) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Thêm nhân công mới', style: TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 18)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    ClipOval(
+                      child: SizedBox(
+                        width: 52,
+                        height: 52,
+                        child: pickedAvatar != null
+                            ? Image.file(File(pickedAvatar!.path), width: 52, height: 52, fit: BoxFit.cover, alignment: Alignment.center)
+                            : AvatarBadge(name: name.text.isEmpty ? 'NV' : name.text, size: 52),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final img = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 900);
+                              if (img != null) setDialogState(() => pickedAvatar = img);
+                            },
+                            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 36), padding: const EdgeInsets.symmetric(horizontal: 10)),
+                            icon: const Icon(Icons.photo_camera_outlined, size: 16, color: green),
+                            label: Text(pickedAvatar == null ? 'Chọn ảnh' : 'Đổi ảnh', style: const TextStyle(fontSize: 12.5)),
+                          ),
+                          if (pickedAvatar != null)
+                            TextButton(
+                              onPressed: () => setDialogState(() => pickedAvatar = null),
+                              style: TextButton.styleFrom(foregroundColor: red, visualDensity: VisualDensity.compact),
+                              child: const Text('Bỏ', style: TextStyle(fontSize: 12)),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                TextField(controller: name, textCapitalization: TextCapitalization.words, decoration: const InputDecoration(labelText: 'Họ và tên *')),
+                const SizedBox(height: 10),
+                TextField(controller: role, decoration: const InputDecoration(labelText: 'Vai trò / nghề')),
+                const SizedBox(height: 10),
+                TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Số điện thoại')),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Lưu')),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Hủy')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Lưu')),
-        ],
       ),
     );
     if (ok != true || name.text.trim().isEmpty) return;
     try {
+      var avatarUrl = '';
+      if (pickedAvatar != null) {
+        avatarUrl = await widget.state.api.uploadReceipt(pickedAvatar!.path);
+      }
       await widget.state.api.createWorker(
         name: name.text.trim(),
         role: role.text.trim(),
         phone: phone.text.trim(),
+        avatarUrl: avatarUrl,
         projectId: _projectFilter,
       );
       await widget.state.refreshProjects();
@@ -249,7 +298,7 @@ class _WorkersScreenState extends State<WorkersScreen> {
                         decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
                         child: Row(
                           children: [
-                            AvatarBadge(name: worker.name, index: idx, size: 40),
+                            AvatarBadge(name: worker.name, avatarUrl: worker.avatarUrl, index: idx, size: 42),
                             const SizedBox(width: 11),
                             Expanded(
                               child: Column(
@@ -337,7 +386,7 @@ class _WorkerDetailSheetState extends State<_WorkerDetailSheet> {
           children: [
             Row(
               children: [
-                AvatarBadge(name: worker.name, size: 48),
+                AvatarBadge(name: worker.name, avatarUrl: worker.avatarUrl, size: 52),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

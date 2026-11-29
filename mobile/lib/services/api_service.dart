@@ -116,6 +116,21 @@ class ApiService {
   Future<List<Project>> getProjects() async =>
       asJsonList(await _request('GET', '/projects')).map(Project.fromJson).toList();
 
+  Future<Project> createProject({
+    required String name,
+    String place = '',
+    int budget = 0,
+    String startDate = '',
+    String endDate = '',
+  }) async =>
+      Project.fromJson(await _request('POST', '/projects', body: {
+        'name': name,
+        'place': place,
+        'budget': budget,
+        'startDate': startDate,
+        'endDate': endDate,
+      }));
+
   Future<ProjectSummary> getProjectSummary(String projectId) async => ProjectSummary.fromJson(
         await _request('GET', '/projects/${Uri.encodeComponent(projectId)}/summary'),
       );
@@ -182,6 +197,10 @@ class ApiService {
         'records': records,
         'replace': replace,
       }));
+
+  Future<void> deleteAttendance(String shiftId) async {
+    await _request('DELETE', '/attendance/${Uri.encodeComponent(shiftId)}');
+  }
 
   Future<LedgerEntry> createEntry(Map<String, dynamic> data) async =>
       LedgerEntry.fromJson(await _request('POST', '/entries', body: data));

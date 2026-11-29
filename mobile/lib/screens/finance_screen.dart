@@ -28,8 +28,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
   static const _filters = <String, String>{
     'ALL': 'Tất cả',
-    'EXPENSE': 'Chi phí',
-    'ADVANCE': 'Tạm ứng',
+    'EXPENSE': 'Chi trực tiếp',
+    'ADVANCE': 'Ứng tiền',
     'OUTLAY': 'Chi hộ',
   };
 
@@ -238,6 +238,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: [
+          const Text('Chi phí', style: TextStyle(color: ink, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+          const SizedBox(height: 10),
           ProjectBanner(state: widget.state, project: project, compact: true),
           if (_error != null) ...[const SizedBox(height: 12), ErrorNotice(message: _error!, onRetry: _load)],
           const SizedBox(height: 14),
@@ -247,31 +249,35 @@ class _FinanceScreenState extends State<FinanceScreen> {
             KpiGrid(
               items: [
                 KpiCardData(
-                  label: 'Đã sử dụng',
+                  label: 'Tổng đã chi',
                   value: '${formatMoney(stats.spent)} đ',
-                  icon: Icons.trending_up_rounded,
+                  subtitle: 'Chi trực tiếp, ứng & chi hộ trả',
+                  icon: Icons.account_balance_wallet_outlined,
+                  iconBg: mintBg,
+                  iconFg: mintFg,
+                ),
+                KpiCardData(
+                  label: 'Chi hộ chờ trả',
+                  value: '${formatMoney(stats.pending)} đ',
+                  subtitle: '${formatMoney(stats.reimbursed)} đ đã trả',
+                  icon: Icons.shopping_bag_outlined,
                   iconBg: amberBg,
                   iconFg: amberFg,
                 ),
                 KpiCardData(
-                  label: 'Tạm ứng',
-                  value: '${formatMoney(stats.advances)} đ',
-                  icon: Icons.payments_outlined,
+                  label: 'Còn lại',
+                  value: '${formatMoney(stats.balance)} đ',
+                  subtitle: 'Ngân sách trừ tổng đã chi',
+                  icon: Icons.savings_outlined,
                   iconBg: blueBg,
                   iconFg: blueFg,
+                  valueColor: stats.balance < 0 ? red : ink,
                 ),
                 KpiCardData(
-                  label: 'Chi hộ chờ hoàn',
-                  value: '${formatMoney(stats.pending)} đ',
-                  icon: Icons.hourglass_bottom_rounded,
-                  iconBg: stats.pending > 0 ? redBg : mintBg,
-                  iconFg: stats.pending > 0 ? red : mintFg,
-                  valueColor: stats.pending > 0 ? red : ink,
-                ),
-                KpiCardData(
-                  label: 'Còn khả dụng',
+                  label: 'Dự kiến còn lại',
                   value: '${formatMoney(stats.available)} đ',
-                  icon: Icons.savings_outlined,
+                  subtitle: 'Sau khi trả hết chi hộ',
+                  icon: Icons.pie_chart_outline_rounded,
                   iconBg: stats.available < 0 ? redBg : mintBg,
                   iconFg: stats.available < 0 ? red : mintFg,
                   valueColor: stats.available < 0 ? red : ink,
@@ -285,23 +291,23 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 Expanded(
                   child: FilledButton(
                     onPressed: () => _openEntryForm('EXPENSE'),
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
-                    child: const Text('+ Chi phí', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
+                    child: const Text('+ Chi trực tiếp', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 7),
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => _openEntryForm('ADVANCE'),
-                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
-                    child: const Text('+ Tạm ứng', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
+                    child: const Text('+ Ứng tiền', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 7),
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => _openEntryForm('OUTLAY'),
-                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
                     child: const Text('+ Chi hộ', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
@@ -320,25 +326,36 @@ class _FinanceScreenState extends State<FinanceScreen> {
               ),
             ),
           const SizedBox(height: 14),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+          // Exact Web .fin-filter-bar segmented control
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: const Color(0xFFEFF4EF), borderRadius: BorderRadius.circular(11)),
             child: Row(
-              children: _filters.entries
-                  .map((filter) => Padding(
-                        padding: const EdgeInsets.only(right: 7),
-                        child: ChoiceChip(
-                          label: Text(filter.value),
-                          selected: _filter == filter.key,
-                          onSelected: (_) => setState(() => _filter = filter.key),
-                          selectedColor: const Color(0xFFE8F1E8),
-                          backgroundColor: Colors.white,
-                          side: BorderSide(color: _filter == filter.key ? const Color(0xFF93BC98) : line),
-                          labelStyle: TextStyle(color: _filter == filter.key ? const Color(0xFF215740) : muted, fontWeight: FontWeight.w700, fontSize: 12.5),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
-                          showCheckmark: false,
+              children: _filters.entries.map((filter) {
+                final selected = _filter == filter.key;
+                return Expanded(
+                  child: GestureDetector(
+                    onTap: () => setState(() => _filter = filter.key),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                      decoration: BoxDecoration(
+                        color: selected ? Colors.white : Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        boxShadow: selected ? const [BoxShadow(color: Color(0x18142C24), blurRadius: 3, offset: Offset(0, 1))] : null,
+                      ),
+                      alignment: Alignment.center,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          filter.value,
+                          maxLines: 1,
+                          style: TextStyle(color: selected ? green : muted, fontWeight: FontWeight.w700, fontSize: 12.5),
                         ),
-                      ))
-                  .toList(),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
             ),
           ),
           const SizedBox(height: 10),

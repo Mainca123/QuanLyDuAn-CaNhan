@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../models/models.dart';
+import '../services/api_service.dart';
 
 // Exact Web CSS design tokens (web/src/styles.css)
 const forest = Color(0xFF142C24);
@@ -443,22 +446,31 @@ class StatusPill extends StatelessWidget {
       );
 }
 
+String resolveMediaUrl(String rawUrl) {
+  final trimmed = rawUrl.trim();
+  if (trimmed.isEmpty) return '';
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) return trimmed;
+  final origin = ApiService.configuredBaseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+  final path = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+  return '$origin$path';
+}
+
 class AvatarBadge extends StatelessWidget {
-  const AvatarBadge({super.key, required this.name, this.index = 0, this.size = 38});
+  const AvatarBadge({super.key, required this.name, this.avatarUrl = '', this.index = 0, this.size = 38});
   final String name;
+  final String avatarUrl;
   final int index;
   final double size;
 
   static const _bgTones = [Color(0xFFE3F0E4), Color(0xFFF7EBD5), Color(0xFFE9ECF7), Color(0xFFEFE6F2)];
   static const _fgTones = [Color(0xFF245E48), Color(0xFF7E551B), Color(0xFF455A85), Color(0xFF674377)];
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _fallback() {
     final tone = index.abs() % 4;
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: _bgTones[tone], shape: BoxShape.circle),
+      color: _bgTones[tone],
       alignment: Alignment.center,
       child: Text(
         initials(name),
@@ -466,6 +478,134 @@ class AvatarBadge extends StatelessWidget {
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = resolveMediaUrl(avatarUrl);
+    return ClipOval(
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: resolved.isEmpty
+            ? _fallback()
+            : Image.network(
+                resolved,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                errorBuilder: (_, __, ___) => _fallback(),
+              ),
+      ),
+    );
+  }
+}
+
+class BudgetDonutChart extends StatelessWidget {
+  const BudgetDonutChart({
+    super.key,
+    required this.expenses,
+    required this.advances,
+    required this.reimbursed,
+    required this.budget,
+    required this.spent,
+    this.size = 112,
+  });
+
+  final int expenses;
+  final int advances;
+  final int reimbursed;
+  final int budget;
+  final int spent;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = ((spent / math.max(1, budget)) * 100).round();
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: Size.square(size),
+            painter: _DonutPainter(
+              expenses: expenses,
+              advances: advances,
+              reimbursed: reimbursed,
+              budget: budget,
+              spent: spent,
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '$pct%',
+                style: const TextStyle(color: ink, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.5),
+              ),
+              const Text('đã chi', style: TextStyle(color: muted, fontSize: 11)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DonutPainter extends CustomPainter {
+  const _DonutPainter({
+    required this.expenses,
+    required this.advances,
+    required this.reimbursed,
+    required this.budget,
+    required this.spent,
+  });
+
+  final int expenses;
+  final int advances;
+  final int reimbursed;
+  final int budget;
+  final int spent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.125;
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: (size.width - stroke) / 2);
+    final bgPaint = Paint()
+      ..color = const Color(0xFFDCE9DD)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke;
+    canvas.drawArc(rect, 0, math.pi * 2, false, bgPaint);
+
+    final scale = math.max(1, math.max(budget, spent)).toDouble();
+    final segments = <(double, Color)>[
+      (expenses / scale, const Color(0xFF328061)),
+      (advances / scale, const Color(0xFFE7B760)),
+      (reimbursed / scale, const Color(0xFF6384AD)),
+    ];
+
+    var start = -math.pi / 2;
+    for (final (ratio, color) in segments) {
+      if (ratio <= 0) continue;
+      final sweep = ratio.clamp(0.0, 1.0) * math.pi * 2;
+      final paint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke;
+      canvas.drawArc(rect, start, sweep, false, paint);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
+      oldDelegate.expenses != expenses ||
+      oldDelegate.advances != advances ||
+      oldDelegate.reimbursed != reimbursed ||
+      oldDelegate.budget != budget ||
+      oldDelegate.spent != spent;
 }
 
 class SectionHeading extends StatelessWidget {

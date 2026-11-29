@@ -161,6 +161,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 28),
         children: [
+          const Text('Chấm công', style: TextStyle(color: ink, fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
+          const SizedBox(height: 10),
           ProjectBanner(state: widget.state, project: project, compact: true),
           const SizedBox(height: 12),
           if (!project.settled)
@@ -169,16 +171,16 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                 Expanded(
                   child: FilledButton.icon(
                     onPressed: () => _openAttendance(chooseDate: false),
-                    icon: const Icon(Icons.today_outlined, size: 18),
-                    label: const Text('Chấm hôm nay', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    icon: const Icon(Icons.check_rounded, size: 17),
+                    label: const Text('Chấm công hôm nay', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
                 const SizedBox(width: 9),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => _openAttendance(chooseDate: true),
-                    icon: const Icon(Icons.calendar_month_outlined, size: 18, color: green),
-                    label: const Text('Chọn ngày', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onPressed: () => _openAttendance(chooseDate: false, presetDate: _selectedDate ?? DateTime.now()),
+                    icon: const Icon(Icons.calendar_today_outlined, size: 16, color: green),
+                    label: const Text('Chấm ngày chọn', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
               ],
@@ -234,13 +236,14 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   ...daily.asMap().entries.map((entry) {
                     final idx = entry.key;
                     final record = entry.value;
-                    final workerName = workerMap[record.workerId]?.name ?? _workerName(record.workerId);
+                    final worker = workerMap[record.workerId];
+                    final workerName = worker?.name ?? _workerName(record.workerId);
                     return Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                       decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
                       child: Row(
                         children: [
-                          AvatarBadge(name: workerName, index: idx, size: 36),
+                          AvatarBadge(name: workerName, avatarUrl: worker?.avatarUrl ?? '', index: idx, size: 38),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(

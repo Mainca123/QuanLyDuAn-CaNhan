@@ -706,7 +706,9 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                       onClick={() => openWorkerDetail(w.id)}
                     >
                       <div className="worker-info">
-                        <span className="avatar">{workerInitials(w.name)}</span>
+                        <span className="avatar">
+                          {w.avatarUrl ? <img src={w.avatarUrl} alt={w.name} /> : workerInitials(w.name)}
+                        </span>
                         <div>
                           <strong>{w.name}</strong>
                           <small>{w.role || 'Nhân công'}</small>
@@ -835,7 +837,13 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                           const w = workerById(s.workerId);
                           return (
                             <div key={s.id} className="daily-item">
-                              <span className="avatar">{workerInitials(w?.name ?? 'NC')}</span>
+                              <span className="avatar">
+                                {w?.avatarUrl ? (
+                                  <img src={w.avatarUrl} alt={w.name} />
+                                ) : (
+                                  workerInitials(w?.name ?? 'NC')
+                                )}
+                              </span>
                               <div className="daily-item-body">
                                 <div className="daily-line-top">
                                   <span className="daily-name">{w?.name ?? 'Nhân công'}</span>

@@ -1,0 +1,812 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Building2,
+  Folder,
+  LayoutGrid,
+  LogOut,
+  Plus,
+  ShieldCheck,
+  Tag,
+  Trash2,
+  Edit3,
+  Users,
+  Wallet,
+  Calendar,
+} from 'lucide-react';
+import { api } from '../lib/api';
+import { AuthUser, ContractorSummary, ExpenseCategory, Project, Worker } from '../types';
+import { dateText, money, projectStatus, todayVN, workerInitials } from '../lib/format';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+
+interface AdminPortalProps {
+  user: AuthUser;
+  onLogout: () => void;
+  notify: (msg: string) => void;
+}
+
+type AdminTab = 'overview' | 'contractors' | 'detail' | 'staff';
+
+export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify }) => {
+  const [tab, setTab] = useState<AdminTab>('overview');
+  const [overview, setOverview] = useState<{
+    stats: {
+      totalContractors: number;
+      activeContractors: number;
+      totalProjects: number;
+      settledProjects: number;
+      totalWorkers: number;
+      totalSpent: number;
+    };
+    contractors: ContractorSummary[];
+  } | null>(null);
+  const [contractors, setContractors] = useState<ContractorSummary[]>([]);
+  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = useState('');
+  const [detailTab, setDetailTab] = useState<'categories' | 'projects' | 'workers'>('categories');
+  const [detail, setDetail] = useState<{
+    contractor: { id: string; username: string; name: string; phone: string; active: boolean };
+    categories: ExpenseCategory[];
+    projects: Project[];
+    workers: Worker[];
+  } | null>(null);
+  const [staff, setStaff] = useState<{ id: string; username: string; name: string; phone: string }[]>([]);
+
+  // Modal state
+  const [modalMode, setModalMode] = useState<null | 'new-contractor' | 'edit-contractor' | 'new-category' | 'new-admin'>(null);
+  const [editingContractor, setEditingContractor] = useState<ContractorSummary | null>(null);
+  const [formName, setFormName] = useState('');
+  const [formUsername, setFormUsername] = useState('');
+  const [formPassword, setFormPassword] = useState('1234');
+  const [formPhone, setFormPhone] = useState('');
+  const [formCategories, setFormCategories] = useState('Vật tư, Vận chuyển, Thiết bị, Nhân công, Khác');
+  const [formError, setFormError] = useState('');
+
+  // Confirm state
+  const [confirmCfg, setConfirmCfg] = useState<{
+    open: boolean;
+    title: string;
+    message: string;
+    confirmLabel: string;
+    danger?: boolean;
+    onConfirm: () => Promise<void>;
+  }>({ open: false, title: '', message: '', confirmLabel: 'Xác nhận', onConfirm: async () => {} });
+
+  async function loadOverview() {
+    const data = await api<NonNullable<typeof overview>>('/admin/overview');
+    setOverview(data);
+  }
+
+  async function loadContractors(q = search) {
+    const data = await api<ContractorSummary[]>(`/admin/contractors?q=${encodeURIComponent(q)}`);
+    setContractors(data);
+  }
+
+  async function loadDetail(id: string) {
+    const data = await api<NonNullable<typeof detail>>(`/admin/contractors/${id}/detail`);
+    setDetail(data);
+  }
+
+  async function loadStaff() {
+    const data = await api<typeof staff>('/admin/staff');
+    setStaff(data);
+  }
+
+  useEffect(() => {
+    document.body.classList.add('is-admin');
+    return () => document.body.classList.remove('is-admin');
+  }, []);
+
+  useEffect(() => {
+    if (tab === 'overview') loadOverview().catch((e) => notify(e.message));
+    if (tab === 'contractors') loadContractors().catch((e) => notify(e.message));
+    if (tab === 'detail' && selectedId) loadDetail(selectedId).catch((e) => notify(e.message));
+    if (tab === 'staff') loadStaff().catch((e) => notify(e.message));
+  }, [tab, selectedId]);
+
+  function openNewContractor() {
+    setEditingContractor(null);
+    setFormName('');
+    setFormUsername('');
+    setFormPassword('1234');
+    setFormPhone('');
+    setFormCategories('Vật tư, Vận chuyển, Thiết bị, Nhân công, Khác');
+    setFormError('');
+    setModalMode('new-contractor');
+  }
+
+  function openEditContractor(c: ContractorSummary) {
+    setEditingContractor(c);
+    setFormName(c.name);
+    setFormUsername(c.username);
+    setFormPassword('');
+    setFormPhone(c.phone);
+    setFormError('');
+    setModalMode('edit-contractor');
+  }
+
+  function askSave(title: string, message: string, fn: () => Promise<void>, danger = false, label = 'Đồng ý lưu') {
+    setConfirmCfg({
+      open: true,
+      title,
+      message,
+      confirmLabel: label,
+      danger,
+      onConfirm: async () => {
+        setConfirmCfg((prev) => ({ ...prev, open: false }));
+        try {
+          await fn();
+        } catch (err) {
+          notify(err instanceof Error ? err.message : 'Có lỗi xảy ra.');
+        }
+      },
+    });
+  }
+
+  function handleModalSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError('');
+    if (modalMode === 'new-contractor') {
+      const cats = formCategories
+        .split(/[,\n]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!formName.trim() || !formUsername.trim() || !formPassword.trim() || !formPhone.trim() || !cats.length) {
+        setFormError('Vui lòng nhập đầy đủ thông tin và ít nhất 1 danh mục chi.');
+        return;
+      }
+      askSave('Xác nhận cấp tài khoản?', `Cấp tài khoản chủ thầu cho ${formName.trim()} với ${cats.length} danh mục chi riêng?`, async () => {
+        await api('/admin/contractors', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: formName.trim(),
+            username: formUsername.trim(),
+            password: formPassword,
+            phone: formPhone.trim(),
+            categories: cats,
+          }),
+        });
+        setModalMode(null);
+        notify(`Đã cấp tài khoản cho ${formName.trim()}.`);
+        if (tab === 'overview') await loadOverview();
+        else await loadContractors();
+      });
+    } else if (modalMode === 'edit-contractor' && editingContractor) {
+      askSave('Xác nhận cập nhật?', `Lưu thay đổi cho tài khoản ${formName.trim()}?`, async () => {
+        await api(`/admin/contractors/${editingContractor.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: formName.trim(),
+            username: formUsername.trim(),
+            phone: formPhone.trim(),
+            ...(formPassword ? { password: formPassword } : {}),
+          }),
+        });
+        setModalMode(null);
+        notify('Đã cập nhật tài khoản chủ thầu.');
+        if (tab === 'overview') await loadOverview();
+        if (tab === 'contractors') await loadContractors();
+        if (tab === 'detail' && selectedId) await loadDetail(selectedId);
+      });
+    } else if (modalMode === 'new-category' && selectedId) {
+      if (!formName.trim()) {
+        setFormError('Nhập tên danh mục.');
+        return;
+      }
+      askSave('Xác nhận thêm danh mục?', `Thêm danh mục "${formName.trim()}" cho chủ thầu này?`, async () => {
+        await api(`/admin/contractors/${selectedId}/categories`, {
+          method: 'POST',
+          body: JSON.stringify({ name: formName.trim() }),
+        });
+        setModalMode(null);
+        notify('Đã thêm danh mục chi.');
+        await loadDetail(selectedId);
+      });
+    } else if (modalMode === 'new-admin') {
+      if (!formName.trim() || !formUsername.trim() || !formPassword.trim()) {
+        setFormError('Nhập đủ họ tên, tên đăng nhập và mật khẩu.');
+        return;
+      }
+      askSave('Xác nhận thêm Admin?', `Tạo tài khoản Quản trị viên cho ${formName.trim()}?`, async () => {
+        await api('/admin/staff', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: formName.trim(),
+            username: formUsername.trim(),
+            password: formPassword,
+            phone: formPhone.trim(),
+          }),
+        });
+        setModalMode(null);
+        notify('Đã thêm Quản trị viên.');
+        await loadStaff();
+      });
+    }
+  }
+
+  function renderContractorRow(c: ContractorSummary) {
+    return (
+      <div key={c.id} className="contractor-card">
+        <div className="contractor-main">
+          <span className="avatar">{workerInitials(c.name)}</span>
+          <div className="contractor-info">
+            <strong>
+              {c.name}{' '}
+              <span className={`status-dot ${c.active ? 'active' : 'locked'}`}>
+                {c.active ? 'Hoạt động' : 'Đã khóa'}
+              </span>
+            </strong>
+            <small>
+              TK: {c.username}
+              {c.phone ? ` · ${c.phone}` : ''} · {c.projectCount} dự án · {c.workerCount} thợ ·{' '}
+              {c.categoryCount} danh mục
+            </small>
+          </div>
+        </div>
+        <div className="contractor-actions">
+          <button
+            type="button"
+            className="btn primary compact"
+            onClick={() => {
+              setSelectedId(c.id);
+              setDetailTab('categories');
+              setTab('detail');
+            }}
+          >
+            Quản lý
+          </button>
+          <button type="button" className="btn compact" onClick={() => openEditContractor(c)}>
+            <Edit3 size={14} /> Sửa
+          </button>
+          <button
+            type="button"
+            className="btn compact"
+            onClick={() =>
+              askSave(
+                c.active ? 'Khóa tài khoản?' : 'Mở khóa tài khoản?',
+                c.active
+                  ? `${c.name} sẽ không thể đăng nhập cho đến khi được mở khóa.`
+                  : `Cho phép ${c.name} đăng nhập lại vào hệ thống?`,
+                async () => {
+                  await api(`/admin/contractors/${c.id}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ active: !c.active }),
+                  });
+                  notify(c.active ? `Đã khóa ${c.name}.` : `Đã mở khóa ${c.name}.`);
+                  if (tab === 'overview') await loadOverview();
+                  else await loadContractors();
+                },
+                c.active,
+                c.active ? 'Khóa' : 'Mở khóa'
+              )
+            }
+          >
+            {c.active ? 'Khóa' : 'Mở'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const navItems: [AdminTab, string, React.ReactNode][] = [
+    ['overview', 'Tổng quan', <LayoutGrid size={18} />],
+    ['contractors', 'Chủ thầu', <Users size={18} />],
+    ['staff', 'Quản trị viên', <ShieldCheck size={18} />],
+  ];
+
+  return (
+    <>
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-mark">
+            <Building2 size={22} />
+          </span>
+          <div>
+            <strong>Công Trình</strong>
+            <small>Web Admin</small>
+          </div>
+        </div>
+        <span className="side-label">WEB QUẢN TRỊ ADMIN</span>
+        <nav className="side-nav">
+          {navItems.map(([key, label, sym]) => (
+            <button
+              key={key}
+              type="button"
+              aria-current={tab === key || (key === 'contractors' && tab === 'detail') ? 'page' : undefined}
+              onClick={() => setTab(key)}
+            >
+              {sym}
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="side-footer">
+          <div className="side-user">
+            <span className="avatar">
+              <ShieldCheck size={18} />
+            </span>
+            <div>
+              <strong>{user.name}</strong>
+              <small>Quản trị hệ thống</small>
+            </div>
+          </div>
+          <button type="button" className="btn side-logout" onClick={onLogout}>
+            <LogOut size={15} /> Đăng xuất
+          </button>
+        </div>
+      </aside>
+
+      <div className="shell">
+        <header className="topbar">
+          <div className="brand mobile-brand">
+            <span className="brand-mark">
+              <Building2 size={18} />
+            </span>
+            <div>
+              <strong>Công Trình</strong>
+            </div>
+          </div>
+          <div className="breadcrumb">
+            <ShieldCheck size={16} />
+            <span>Web Admin</span>
+            <span className="divider">/</span>
+            <strong>
+              {tab === 'detail'
+                ? 'Chi tiết chủ thầu'
+                : navItems.find(([k]) => k === tab)?.[1] ?? ''}
+            </strong>
+          </div>
+          <div className="topbar-right">
+            <span className="role-badge admin">Admin</span>
+            <div className="today">
+              <Calendar size={14} /> {dateText(todayVN())}
+            </div>
+            <button type="button" className="btn topbar-logout" onClick={onLogout}>
+              <LogOut size={14} /> Thoát
+            </button>
+          </div>
+        </header>
+
+        <main>
+          {tab === 'overview' && overview && (
+            <>
+              <div className="page-head">
+                <div>
+                  <h1>Tổng quan hệ thống</h1>
+                </div>
+                <button type="button" className="btn primary" onClick={openNewContractor}>
+                  <Plus size={16} /> Cấp tài khoản chủ thầu
+                </button>
+              </div>
+              <section className="grid metrics">
+                <article className="metric">
+                  <div className="metric-top">
+                    <span className="metric-icon blue">
+                      <Users size={17} />
+                    </span>
+                    Chủ thầu
+                  </div>
+                  <strong>{overview.stats.totalContractors}</strong>
+                  <small>{overview.stats.activeContractors} đang hoạt động</small>
+                </article>
+                <article className="metric">
+                  <div className="metric-top">
+                    <span className="metric-icon mint">
+                      <Folder size={17} />
+                    </span>
+                    Tổng dự án
+                  </div>
+                  <strong>{overview.stats.totalProjects}</strong>
+                  <small>
+                    {overview.stats.totalProjects - overview.stats.settledProjects} đang thi công ·{' '}
+                    {overview.stats.settledProjects} quyết toán
+                  </small>
+                </article>
+                <article className="metric">
+                  <div className="metric-top">
+                    <span className="metric-icon amber">
+                      <Users size={17} />
+                    </span>
+                    Tổng nhân công
+                  </div>
+                  <strong>{overview.stats.totalWorkers} người</strong>
+                  <small>Toàn bộ các chủ thầu</small>
+                </article>
+                <article className="metric">
+                  <div className="metric-top">
+                    <span className="metric-icon mint">
+                      <Wallet size={17} />
+                    </span>
+                    Tổng đã chi
+                  </div>
+                  <strong>{money(overview.stats.totalSpent)}</strong>
+                  <small>Cộng dồn toàn hệ thống</small>
+                </article>
+              </section>
+              <section className="panel">
+                <div className="panel-head">
+                  <div className="panel-title">
+                    <span className="panel-icon">
+                      <Users size={17} />
+                    </span>
+                    <div>
+                      <h2>Danh sách chủ thầu</h2>
+                      <p>{overview.contractors.length} chủ thầu độc lập</p>
+                    </div>
+                  </div>
+                </div>
+                {overview.contractors.map(renderContractorRow)}
+              </section>
+            </>
+          )}
+
+          {tab === 'contractors' && (
+            <>
+              <div className="page-head">
+                <div>
+                  <h1>Quản lý Chủ thầu</h1>
+                </div>
+                <button type="button" className="btn primary" onClick={openNewContractor}>
+                  <Plus size={16} /> Cấp tài khoản chủ thầu
+                </button>
+              </div>
+              <div style={{ marginBottom: 14 }}>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    loadContractors(e.target.value).catch(() => {});
+                  }}
+                  placeholder="Tìm chủ thầu theo tên, tên đăng nhập hoặc SĐT..."
+                />
+              </div>
+              <section className="panel">
+                {contractors.length ? (
+                  contractors.map(renderContractorRow)
+                ) : (
+                  <div className="empty">Không tìm thấy chủ thầu phù hợp.</div>
+                )}
+              </section>
+            </>
+          )}
+
+          {tab === 'detail' && detail && (
+            <>
+              <div className="back-bar">
+                <button type="button" className="btn compact" onClick={() => setTab('contractors')}>
+                  ← Danh sách chủ thầu
+                </button>
+              </div>
+              <section className="admin-hero">
+                <div>
+                  <span className={`status-dot ${detail.contractor.active ? 'active' : 'locked'}`}>
+                    {detail.contractor.active ? 'Đang hoạt động' : 'Đã khóa'}
+                  </span>
+                  <h2>{detail.contractor.name}</h2>
+                  <small>
+                    TK: {detail.contractor.username}
+                    {detail.contractor.phone ? ` · SĐT: ${detail.contractor.phone}` : ''}
+                  </small>
+                  <div className="admin-stat-pills">
+                    <span className="admin-stat-pill">{detail.projects.length} dự án</span>
+                    <span className="admin-stat-pill">{detail.workers.length} nhân công</span>
+                    <span className="admin-stat-pill">{detail.categories.length} danh mục chi riêng</span>
+                  </div>
+                </div>
+              </section>
+              <section className="panel">
+                <div className="panel-head">
+                  <div className="panel-title">
+                    <span className="panel-icon">
+                      <ShieldCheck size={17} />
+                    </span>
+                    <div>
+                      <h2>Dữ liệu riêng của chủ thầu</h2>
+                    </div>
+                  </div>
+                  {detailTab === 'categories' && (
+                    <button
+                      type="button"
+                      className="btn primary compact"
+                      onClick={() => {
+                        setFormName('');
+                        setFormError('');
+                        setModalMode('new-category');
+                      }}
+                    >
+                      <Plus size={15} /> Thêm danh mục
+                    </button>
+                  )}
+                </div>
+                <div
+                  className="fin-filter-bar"
+                  style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}
+                >
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-pressed={detailTab === 'categories'}
+                    onClick={() => setDetailTab('categories')}
+                  >
+                    Danh mục ({detail.categories.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-pressed={detailTab === 'projects'}
+                    onClick={() => setDetailTab('projects')}
+                  >
+                    Dự án ({detail.projects.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-pressed={detailTab === 'workers'}
+                    onClick={() => setDetailTab('workers')}
+                  >
+                    Nhân công ({detail.workers.length})
+                  </button>
+                </div>
+
+                {detailTab === 'categories' &&
+                  detail.categories.map((c) => (
+                    <div key={c.id} className="daily-item">
+                      <span className="metric-icon">
+                        <Tag size={16} />
+                      </span>
+                      <div className="daily-item-body">
+                        <div className="daily-line-top">
+                          <span className="daily-name">{c.name}</span>
+                        </div>
+                        <div className="daily-line-bottom">
+                          <span className="daily-role">{c.usageCount ?? 0} giao dịch sử dụng</span>
+                          <div className="daily-actions">
+                            <button
+                              type="button"
+                              className="btn text-btn compact danger-text"
+                              onClick={() =>
+                                askSave(
+                                  'Xóa danh mục?',
+                                  `Xóa danh mục "${c.name}" của chủ thầu này?`,
+                                  async () => {
+                                    await api(`/admin/categories/${c.id}`, { method: 'DELETE' });
+                                    notify('Đã xóa danh mục.');
+                                    await loadDetail(selectedId);
+                                  },
+                                  true,
+                                  'Xác nhận xóa'
+                                )
+                              }
+                            >
+                              <Trash2 size={14} /> Xóa
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
+                {detailTab === 'projects' &&
+                  (detail.projects.length ? (
+                    detail.projects.map((p) => {
+                      const st = projectStatus(p);
+                      return (
+                        <div key={p.id} className="daily-item">
+                          <span className="metric-icon">
+                            <Folder size={16} />
+                          </span>
+                          <div className="daily-item-body">
+                            <div className="daily-line-top">
+                              <span className="daily-name">{p.name}</span>
+                              <span className={`proj-status ${st.cls}`}>{st.label}</span>
+                            </div>
+                            <div className="daily-line-bottom">
+                              <span className="daily-role">
+                                {p.place} · Ngân sách {money(p.budget)} · Đã chi {money(p.spent ?? 0)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="empty">Chủ thầu chưa tạo dự án nào.</div>
+                  ))}
+
+                {detailTab === 'workers' &&
+                  (detail.workers.length ? (
+                    detail.workers.map((w) => (
+                      <div key={w.id} className="daily-item">
+                        <span className="avatar">{workerInitials(w.name)}</span>
+                        <div className="daily-item-body">
+                          <div className="daily-line-top">
+                            <span className="daily-name">{w.name}</span>
+                          </div>
+                          <div className="daily-line-bottom">
+                            <span className="daily-role">{w.role || 'Nhân công'}</span>
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="empty">Chủ thầu chưa có nhân công nào.</div>
+                  ))}
+              </section>
+            </>
+          )}
+
+          {tab === 'staff' && (
+            <>
+              <div className="page-head">
+                <div>
+                  <h1>Quản trị viên</h1>
+                </div>
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => {
+                    setFormName('');
+                    setFormUsername('');
+                    setFormPassword('1234');
+                    setFormPhone('');
+                    setFormError('');
+                    setModalMode('new-admin');
+                  }}
+                >
+                  <Plus size={16} /> Thêm Admin
+                </button>
+              </div>
+              <section className="panel">
+                {staff.map((a) => (
+                  <div key={a.id} className="daily-item">
+                    <span className="metric-icon">
+                      <ShieldCheck size={16} />
+                    </span>
+                    <div className="daily-item-body">
+                      <div className="daily-line-top">
+                        <span className="daily-name">{a.name}</span>
+                        <span className="role-badge admin">Admin</span>
+                      </div>
+                      <div className="daily-line-bottom">
+                        <span className="daily-role">
+                          {a.username}
+                          {a.phone ? ` · ${a.phone}` : ''}
+                        </span>
+                        {a.id !== user.id && (
+                          <div className="daily-actions">
+                            <button
+                              type="button"
+                              className="btn text-btn compact danger-text"
+                              onClick={() =>
+                                askSave(
+                                  'Xóa Quản trị viên?',
+                                  `Xóa tài khoản Admin "${a.name}"?`,
+                                  async () => {
+                                    await api(`/admin/staff/${a.id}`, { method: 'DELETE' });
+                                    notify('Đã xóa tài khoản Admin.');
+                                    await loadStaff();
+                                  },
+                                  true,
+                                  'Xác nhận xóa'
+                                )
+                              }
+                            >
+                              <Trash2 size={14} /> Xóa
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            </>
+          )}
+        </main>
+      </div>
+
+      <nav className="mobile-nav" style={{ '--nav-cols': 3 } as React.CSSProperties}>
+        {navItems.map(([key, label, sym]) => (
+          <button
+            key={key}
+            type="button"
+            aria-current={tab === key ? 'page' : undefined}
+            onClick={() => setTab(key)}
+          >
+            {sym}
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
+      {modalMode && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <form onSubmit={handleModalSubmit}>
+              <div className="dialog-head">
+                <h2>
+                  {modalMode === 'new-contractor'
+                    ? 'Cấp tài khoản chủ thầu mới'
+                    : modalMode === 'edit-contractor'
+                      ? 'Sửa tài khoản chủ thầu'
+                      : modalMode === 'new-category'
+                        ? 'Thêm danh mục chi'
+                        : 'Thêm Quản trị viên'}
+                </h2>
+              </div>
+              <div className="dialog-body">
+                <div className="field">
+                  <label>{modalMode === 'new-category' ? 'Tên danh mục chi' : 'Họ và tên / Đơn vị'}</label>
+                  <input value={formName} onChange={(e) => setFormName(e.target.value)} required />
+                </div>
+                {modalMode !== 'new-category' && (
+                  <>
+                    <div className="form-grid">
+                      <div className="field">
+                        <label>Tên đăng nhập</label>
+                        <input
+                          value={formUsername}
+                          onChange={(e) => setFormUsername(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="field">
+                        <label>
+                          Mật khẩu {modalMode === 'edit-contractor' ? '(để trống nếu giữ nguyên)' : ''}
+                        </label>
+                        <input
+                          value={formPassword}
+                          onChange={(e) => setFormPassword(e.target.value)}
+                          required={modalMode !== 'edit-contractor'}
+                        />
+                      </div>
+                    </div>
+                    <div className="field">
+                      <label>Số điện thoại</label>
+                      <input
+                        type="tel"
+                        value={formPhone}
+                        onChange={(e) => setFormPhone(e.target.value)}
+                        required={modalMode === 'new-contractor'}
+                      />
+                    </div>
+                  </>
+                )}
+                {modalMode === 'new-contractor' && (
+                  <div className="field">
+                    <label>Danh mục chi riêng (ngăn cách bằng dấu phẩy)</label>
+                    <textarea
+                      rows={2}
+                      value={formCategories}
+                      onChange={(e) => setFormCategories(e.target.value)}
+                      required
+                    />
+                  </div>
+                )}
+                {formError && <p className="form-error">{formError}</p>}
+              </div>
+              <div className="dialog-foot">
+                <button type="button" className="btn" onClick={() => setModalMode(null)}>
+                  Hủy
+                </button>
+                <button type="submit" className="btn primary">
+                  Lưu
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmCfg.open}
+        title={confirmCfg.title}
+        message={confirmCfg.message}
+        confirmLabel={confirmCfg.confirmLabel}
+        danger={confirmCfg.danger}
+        onCancel={() => setConfirmCfg((prev) => ({ ...prev, open: false }))}
+        onConfirm={confirmCfg.onConfirm}
+      />
+    </>
+  );
+};

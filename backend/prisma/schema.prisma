@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  CONTRACTOR
+}
+
+enum EntryType {
+  EXPENSE
+  ADVANCE
+  OUTLAY
+}
+
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  phone        String   @default("")
+  role         UserRole @default(CONTRACTOR)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  projects   Project[]
+  workers    Worker[]
+  categories ExpenseCategory[]
+
+  @@map("users")
+}
+
+model ExpenseCategory {
+  id        String   @id @default(cuid())
+  ownerId   String   @map("owner_id")
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  owner   User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  entries LedgerEntry[]
+
+  @@unique([ownerId, name])
+  @@index([ownerId])
+  @@map("expense_categories")
+}
+
+model Project {
+  id        String   @id @default(cuid())
+  ownerId   String   @map("owner_id")
+  name      String
+  place     String   @default("")
+  budget    BigInt
+  startDate String   @map("start_date")
+  endDate   String   @default("") @map("end_date")
+  settled   Boolean  @default(false)
+  settledAt String   @default("") @map("settled_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  owner           User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  projectWorkers  ProjectWorker[]
+  attendance      AttendanceRecord[]
+  entries         LedgerEntry[]
+  settlementLines SettlementLine[]
+
+  @@index([ownerId])
+  @@map("projects")
+}
+
+model Worker {
+  id        String   @id @default(cuid())
+  ownerId   String   @map("owner_id")
+  name      String
+  role      String   @default("")
+  phone     String   @default("")
+  avatarUrl String   @default("") @map("avatar_url")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  owner           User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  projectWorkers  ProjectWorker[]
+  attendance      AttendanceRecord[]
+  entries         LedgerEntry[]
+  settlementLines SettlementLine[]
+
+  @@index([ownerId])
+  @@map("workers")
+}
+
+model ProjectWorker {
+  projectId String   @map("project_id")
+  workerId  String   @map("worker_id")
+  addedAt   DateTime @default(now()) @map("added_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  worker  Worker  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, workerId])
+  @@map("project_workers")
+}
+
+model AttendanceRecord {
+  id        String   @id @default(cuid())
+  ownerId   String   @map("owner_id")
+  projectId String   @map("project_id")
+  workerId  String   @map("worker_id")
+  workDate  String   @map("work_date")
+  units     Float
+  note      String   @default("")
+  createdBy String   @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  worker  Worker  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, workerId, workDate])
+  @@index([ownerId, projectId])
+  @@index([ownerId, workerId])
+  @@map("attendance_records")
+}
+
+model LedgerEntry {
+  id         String    @id @default(cuid())
+  ownerId    String    @map("owner_id")
+  projectId  String    @map("project_id")
+  type       EntryType
+  title      String    @default("")
+  amount     BigInt
+  entryDate  String    @map("entry_date")
+  categoryId String?   @map("category_id")
+  workerId   String?   @map("worker_id")
+  paidAt     String    @default("") @map("paid_at")
+  receiptUrl String    @default("") @map("receipt_url")
+  note       String    @default("")
+  createdBy  String    @map("created_by")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  project  Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  category ExpenseCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  worker   Worker?          @relation(fields: [workerId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId, projectId])
+  @@index([ownerId, workerId])
+  @@map("ledger_entries")
+}
+
+model SettlementLine {
+  projectId    String  @map("project_id")
+  workerId     String  @map("worker_id")
+  dailyRate    BigInt  @default(0) @map("daily_rate")
+  salaryPaid   Boolean @default(false) @map("salary_paid")
+  salaryPaidAt String  @default("") @map("salary_paid_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  worker  Worker  @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, workerId])
+  @@map("settlement_lines")
+}

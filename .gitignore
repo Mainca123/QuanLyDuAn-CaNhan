@@ -1,0 +1,9 @@
+node_modules/
+.env
+backend/dist/
+backend/uploads/
+web/dist/
+mobile/.dart_tool/
+mobile/build/
+*.log
+.DS_Store

@@ -1070,7 +1070,7 @@ class _SettlementSheetState extends State<_SettlementSheet> {
     final totalNet = _rows.fold<int>(0, (sum, row) {
       final rate = _parseRate(row.worker.id);
       final gross = (row.units * rate).round();
-      return sum + (gross - row.advances + row.pendingOutlay);
+      return sum + (gross - row.advances + row.unpaidOutlays);
     });
 
     return SafeArea(
@@ -1245,7 +1245,7 @@ class _SettlementSheetState extends State<_SettlementSheet> {
                     final row = _rows[idx];
                     final rate = _parseRate(row.worker.id);
                     final gross = (row.units * rate).round();
-                    final net = gross - row.advances + row.pendingOutlay;
+                    final net = gross - row.advances + row.unpaidOutlays;
                     return Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(11),
@@ -1260,11 +1260,11 @@ class _SettlementSheetState extends State<_SettlementSheet> {
                               children: [
                                 Text(row.worker.name, style: const TextStyle(color: ink, fontWeight: FontWeight.w800, fontSize: 14)),
                                 Text('${formatUnits(row.units)} công × ${formatMoney(rate)} đ = ${formatMoney(gross)} đ', style: const TextStyle(color: muted, fontSize: 11.5)),
-                                if (row.advances > 0 || row.pendingOutlay > 0)
+                                if (row.advances > 0 || row.unpaidOutlays > 0)
                                   Text(
                                     [
                                       if (row.advances > 0) 'Ứng -${formatMoney(row.advances)} đ',
-                                      if (row.pendingOutlay > 0) 'Chi hộ +${formatMoney(row.pendingOutlay)} đ',
+                                      if (row.unpaidOutlays > 0) 'Chi hộ +${formatMoney(row.unpaidOutlays)} đ',
                                     ].join(' · '),
                                     style: const TextStyle(color: muted, fontSize: 11.5),
                                   ),

@@ -27,7 +27,7 @@ class _ShellScreenState extends State<ShellScreen> {
       HomeScreen(state: widget.state, onNavigate: (index) => setState(() => _index = index)),
       WorkersScreen(state: widget.state),
       AttendanceScreen(state: widget.state),
-      FinanceScreen(state: widget.state),
+      FinanceScreen(state: widget.state, onNavigate: (index) => setState(() => _index = index)),
     ];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) UpdateService.checkSilently(context);

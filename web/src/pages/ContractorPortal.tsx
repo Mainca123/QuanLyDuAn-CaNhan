@@ -1041,52 +1041,85 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                 </section>
               ) : (
                 <>
-                  <section className="grid metrics">
-                    <article className="metric">
-                      <div className="metric-top">
-                        <span className="metric-icon mint">
-                          <Wallet size={17} />
-                        </span>
-                        Tổng đã chi
-                      </div>
-                      <strong>{money(summary.stats.spent)}</strong>
-                      <small>Chi trực tiếp, ứng tiền và chi hộ đã trả</small>
-                    </article>
-                    <article className="metric">
-                      <div className="metric-top">
-                        <span className="metric-icon amber">
-                          <ShoppingBag size={17} />
-                        </span>
-                        Chi hộ chờ trả
-                      </div>
-                      <strong>{money(summary.stats.pending)}</strong>
-                      <small>{money(summary.stats.reimbursed)} đã trả</small>
-                    </article>
-                    <article className="metric">
-                      <div className="metric-top">
-                        <span className="metric-icon blue">
-                          <Wallet size={17} />
-                        </span>
-                        Còn lại
-                      </div>
-                      <strong className={summary.stats.balance < 0 ? 'negative' : ''}>
-                        {money(summary.stats.balance)}
-                      </strong>
-                      <small>Ngân sách trừ tổng đã chi</small>
-                    </article>
-                    <article className="metric">
-                      <div className="metric-top">
-                        <span className="metric-icon mint">
-                          <PieChart size={17} />
-                        </span>
-                        Dự kiến còn lại
-                      </div>
-                      <strong className={summary.stats.available < 0 ? 'negative' : ''}>
-                        {money(summary.stats.available)}
-                      </strong>
-                      <small>Sau khi trả hết tiền chi hộ</small>
-                    </article>
-                  </section>
+                  {(() => {
+                    const directSpend = summary.stats.expenses + summary.stats.reimbursed;
+                    const advances = summary.stats.advances;
+                    const laborCost = summary.stats.laborCost ?? 0;
+                    const laborNet = Math.max(0, laborCost - advances);
+                    const pending = summary.stats.pending;
+                    const totalUsed = directSpend + advances + laborNet + pending;
+                    const projectedRemaining = summary.stats.budget - totalUsed;
+                    return (
+                      <section className="grid metrics metrics-6">
+                        <article className="metric">
+                          <div className="metric-top">
+                            <span className="metric-icon mint">
+                              <Receipt size={17} />
+                            </span>
+                            Chi trực tiếp
+                          </div>
+                          <strong>{money(directSpend)}</strong>
+                          <small>Gồm {money(summary.stats.reimbursed)} chi hộ đã trả</small>
+                        </article>
+                        <article className="metric">
+                          <div className="metric-top">
+                            <span className="metric-icon amber">
+                              <ArrowRight size={17} />
+                            </span>
+                            Tiền công đã ứng
+                          </div>
+                          <strong>{money(advances)}</strong>
+                          <small>Khoản thợ đã ứng trước</small>
+                        </article>
+                        <article className="metric">
+                          <div className="metric-top">
+                            <span className="metric-icon blue">
+                              <Clock size={17} />
+                            </span>
+                            Lương công dự kiến
+                          </div>
+                          <strong>{money(laborCost)}</strong>
+                          <small>{number(summary.stats.units)} công đã chấm</small>
+                        </article>
+                        <article className="metric">
+                          <div className="metric-top">
+                            <span className="metric-icon blue">
+                              <Wallet size={17} />
+                            </span>
+                            Lương dự kiến cần trả
+                          </div>
+                          <strong>{money(laborNet)}</strong>
+                          <small>Lương dự kiến − đã ứng</small>
+                        </article>
+                        <article className="metric">
+                          <div className="metric-top">
+                            <span className="metric-icon amber">
+                              <ShoppingBag size={17} />
+                            </span>
+                            Chi hộ chờ trả
+                          </div>
+                          <strong>{money(pending)}</strong>
+                          <small>Chưa hoàn lại cho thợ</small>
+                        </article>
+                        <article className="metric">
+                          <div className="metric-top">
+                            <span className="metric-icon mint">
+                              <PieChart size={17} />
+                            </span>
+                            Dự kiến còn lại
+                          </div>
+                          <strong className={projectedRemaining < 0 ? 'negative' : ''}>
+                            {money(projectedRemaining)}
+                          </strong>
+                          <small>
+                            {projectedRemaining < 0
+                              ? 'Vượt ngân sách dự kiến'
+                              : 'Đã trừ chi trực tiếp, lương & chi hộ'}
+                          </small>
+                        </article>
+                      </section>
+                    );
+                  })()}
 
                   {activeProject.settled ? (
                     <section className="att-action-bar">

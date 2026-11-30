@@ -1,7 +1,7 @@
 name: quan_ly_du_an_mobile
 description: Mobile app for construction contractors.
 publish_to: "none"
-version: 1.4.2+8
+version: 1.4.3+9
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

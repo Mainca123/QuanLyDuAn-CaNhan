@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,8 +10,9 @@ import '../services/api_service.dart';
 import '../widgets/common.dart';
 
 class FinanceScreen extends StatefulWidget {
-  const FinanceScreen({super.key, required this.state});
+  const FinanceScreen({super.key, required this.state, this.onNavigate});
   final AppState state;
+  final ValueChanged<int>? onNavigate;
 
   @override
   State<FinanceScreen> createState() => _FinanceScreenState();
@@ -253,70 +255,112 @@ class _FinanceScreenState extends State<FinanceScreen> {
           if (_loading && stats == null)
             const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: CircularProgressIndicator(color: green)))
           else if (stats != null)
-            KpiGrid(
-              items: [
-                KpiCardData(
-                  label: 'Tổng đã chi',
-                  value: '${formatMoney(stats.spent)} đ',
-                  subtitle: 'Chi trực tiếp, ứng & chi hộ trả',
-                  icon: Icons.account_balance_wallet_outlined,
-                  iconBg: mintBg,
-                  iconFg: mintFg,
-                ),
-                KpiCardData(
-                  label: 'Chi hộ chờ trả',
-                  value: '${formatMoney(stats.pending)} đ',
-                  subtitle: '${formatMoney(stats.reimbursed)} đ đã trả',
-                  icon: Icons.shopping_bag_outlined,
-                  iconBg: amberBg,
-                  iconFg: amberFg,
-                ),
-                KpiCardData(
-                  label: 'Còn lại',
-                  value: '${formatMoney(stats.balance)} đ',
-                  subtitle: 'Ngân sách trừ tổng đã chi',
-                  icon: Icons.savings_outlined,
-                  iconBg: blueBg,
-                  iconFg: blueFg,
-                  valueColor: stats.balance < 0 ? red : ink,
-                ),
-                KpiCardData(
-                  label: 'Dự kiến còn lại',
-                  value: '${formatMoney(stats.available)} đ',
-                  subtitle: 'Sau khi trả hết chi hộ',
-                  icon: Icons.pie_chart_outline_rounded,
-                  iconBg: stats.available < 0 ? redBg : mintBg,
-                  iconFg: stats.available < 0 ? red : mintFg,
-                  valueColor: stats.available < 0 ? red : ink,
-                ),
-              ],
+            Builder(
+              builder: (_) {
+                final directSpend = stats.expenses + stats.reimbursed;
+                final advances = stats.advances;
+                final laborCost = stats.laborCost;
+                final laborNet = math.max(0, laborCost - advances);
+                final pending = stats.pending;
+                final totalUsed = directSpend + advances + laborNet + pending;
+                final projectedRemaining = stats.budget - totalUsed;
+                return KpiGrid(
+                  items: [
+                    KpiCardData(
+                      label: 'Chi trực tiếp',
+                      value: '${formatMoney(directSpend)} đ',
+                      subtitle: 'Gồm ${formatMoney(stats.reimbursed)} đ chi hộ trả',
+                      icon: Icons.receipt_long_outlined,
+                      iconBg: mintBg,
+                      iconFg: mintFg,
+                    ),
+                    KpiCardData(
+                      label: 'Tiền công đã ứng',
+                      value: '${formatMoney(advances)} đ',
+                      subtitle: 'Khoản thợ đã ứng trước',
+                      icon: Icons.arrow_forward_rounded,
+                      iconBg: amberBg,
+                      iconFg: amberFg,
+                    ),
+                    KpiCardData(
+                      label: 'Lương công dự kiến',
+                      value: '${formatMoney(laborCost)} đ',
+                      subtitle: '${formatUnits(stats.units)} công đã chấm',
+                      icon: Icons.schedule_rounded,
+                      iconBg: blueBg,
+                      iconFg: blueFg,
+                    ),
+                    KpiCardData(
+                      label: 'Lương dự kiến cần trả',
+                      value: '${formatMoney(laborNet)} đ',
+                      subtitle: 'Lương dự kiến − đã ứng',
+                      icon: Icons.account_balance_wallet_outlined,
+                      iconBg: blueBg,
+                      iconFg: blueFg,
+                    ),
+                    KpiCardData(
+                      label: 'Chi hộ chờ trả',
+                      value: '${formatMoney(pending)} đ',
+                      subtitle: 'Chưa hoàn lại cho thợ',
+                      icon: Icons.shopping_bag_outlined,
+                      iconBg: pending > 0 ? amberBg : mintBg,
+                      iconFg: pending > 0 ? amberFg : mintFg,
+                    ),
+                    KpiCardData(
+                      label: 'Dự kiến còn lại',
+                      value: '${formatMoney(projectedRemaining)} đ',
+                      subtitle: projectedRemaining < 0 ? 'Vượt ngân sách dự kiến' : 'Đã trừ mọi khoản phát sinh',
+                      icon: Icons.pie_chart_outline_rounded,
+                      iconBg: projectedRemaining < 0 ? redBg : mintBg,
+                      iconFg: projectedRemaining < 0 ? red : mintFg,
+                      valueColor: projectedRemaining < 0 ? red : ink,
+                    ),
+                  ],
+                );
+              },
             ),
           const SizedBox(height: 12),
           if (!project.settled)
-            Row(
+            Column(
               children: [
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () => _openEntryForm('EXPENSE'),
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
-                    child: const Text('+ Chi trực tiếp', maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => _openEntryForm('EXPENSE'),
+                        icon: const Icon(Icons.receipt_outlined, size: 17),
+                        label: const Text('Chi trực tiếp', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _openEntryForm('ADVANCE'),
+                        icon: const Icon(Icons.arrow_forward_rounded, size: 17, color: green),
+                        label: const Text('Thợ ứng tiền', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _openEntryForm('ADVANCE'),
-                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
-                    child: const Text('+ Ứng tiền', maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => _openEntryForm('OUTLAY'),
-                    style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
-                    child: const Text('+ Chi hộ', maxLines: 1, overflow: TextOverflow.ellipsis),
-                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _openEntryForm('OUTLAY'),
+                        icon: const Icon(Icons.shopping_bag_outlined, size: 17, color: green),
+                        label: const Text('Thợ chi hộ', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => widget.onNavigate?.call(0),
+                        icon: const Icon(Icons.pie_chart_outline_rounded, size: 17, color: green),
+                        label: const Text('Quyết toán', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             )

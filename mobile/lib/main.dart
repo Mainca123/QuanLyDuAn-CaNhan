@@ -62,6 +62,8 @@ class _ContractorAppState extends State<ContractorApp> {
               style: FilledButton.styleFrom(
                 backgroundColor: green,
                 foregroundColor: Colors.white,
+                elevation: 3,
+                shadowColor: const Color(0x4521664C),
                 minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
@@ -72,6 +74,8 @@ class _ContractorAppState extends State<ContractorApp> {
               style: OutlinedButton.styleFrom(
                 backgroundColor: Colors.white,
                 foregroundColor: ink,
+                elevation: 1.5,
+                shadowColor: const Color(0x22142C24),
                 side: const BorderSide(color: Color(0xFFDBE5DE)),
                 minimumSize: const Size(0, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),

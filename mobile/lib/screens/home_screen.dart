@@ -561,13 +561,13 @@ class _BudgetDonutPanel extends StatelessWidget {
                     children: [
                       _LegendLine(color: const Color(0xFF328061), label: 'Chi trực tiếp (${pctOf(directSpend)}%)', value: '${formatMoney(directSpend)} đ'),
                       const SizedBox(height: 6),
-                      _LegendLine(color: const Color(0xFFE7B760), label: 'Thợ ứng tiền (${pctOf(advances)}%)', value: '${formatMoney(advances)} đ'),
-                      const SizedBox(height: 6),
-                      _LegendLine(color: const Color(0xFF4F7CAC), label: 'Lương còn trả (${pctOf(laborNet)}%)', value: '${formatMoney(laborNet)} đ'),
-                      const SizedBox(height: 6),
                       _LegendLine(color: const Color(0xFFD96B52), label: 'Chi hộ chưa trả (${pctOf(pending)}%)', value: '${formatMoney(pending)} đ'),
                       const SizedBox(height: 6),
-                      _LegendLine(color: const Color(0xFFCDDFD0), label: 'Còn lại (${math.max(0, pctOf(remaining))}%)', value: '${formatMoney(remaining)} đ', negative: remaining < 0),
+                      _LegendLine(color: const Color(0xFFE7B760), label: 'Lương thợ ứng (${pctOf(advances)}%)', value: '${formatMoney(advances)} đ'),
+                      const SizedBox(height: 6),
+                      _LegendLine(color: const Color(0xFF4F7CAC), label: 'Lương dự kiến (${pctOf(laborNet)}%)', value: '${formatMoney(laborNet)} đ'),
+                      const SizedBox(height: 6),
+                      _LegendLine(color: const Color(0xFFCDDFD0), label: 'Dự kiến còn lại (${math.max(0, pctOf(remaining))}%)', value: '${formatMoney(remaining)} đ', negative: remaining < 0),
                     ],
                   ),
                 ),
@@ -587,7 +587,7 @@ class _BudgetDonutPanel extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('Tổng lương phát sinh', style: TextStyle(color: muted, fontSize: 11.5)),
+                      const Text('Tổng lương dự kiến', style: TextStyle(color: muted, fontSize: 11.5)),
                       const SizedBox(height: 2),
                       Text('${formatMoney(stats.laborCost)} đ', style: const TextStyle(color: ink, fontSize: 13.5, fontWeight: FontWeight.w800)),
                     ],

@@ -614,18 +614,18 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                       </div>
                       {(() => {
                         const directSpend = summary.stats.expenses + summary.stats.reimbursed;
+                        const pending = summary.stats.pending;
                         const advances = summary.stats.advances;
                         const laborCost = summary.stats.laborCost ?? 0;
                         const laborNet = Math.max(0, laborCost - advances);
-                        const pending = summary.stats.pending;
-                        const totalUsed = directSpend + advances + laborNet + pending;
+                        const totalUsed = directSpend + pending + advances + laborNet;
                         const budget = summary.stats.budget;
                         const remaining = budget - totalUsed;
                         const scale = Math.max(1, budget, totalUsed);
                         const pctOf = (v: number) => Math.round((v / Math.max(1, budget)) * 100);
                         const p1 = (directSpend / scale) * 100;
-                        const p2 = ((directSpend + advances) / scale) * 100;
-                        const p3 = ((directSpend + advances + laborNet) / scale) * 100;
+                        const p2 = ((directSpend + pending) / scale) * 100;
+                        const p3 = ((directSpend + pending + advances) / scale) * 100;
                         const p4 = (totalUsed / scale) * 100;
                         return (
                           <>
@@ -633,7 +633,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                               <div
                                 className="donut"
                                 style={{
-                                  background: `conic-gradient(#328061 0% ${p1}%, #e7b760 ${p1}% ${p2}%, #4f7cac ${p2}% ${p3}%, #d96b52 ${p3}% ${p4}%, #dce9dd ${p4}% 100%)`,
+                                  background: `conic-gradient(#328061 0% ${p1}%, #d96b52 ${p1}% ${p2}%, #e7b760 ${p2}% ${p3}%, #4f7cac ${p3}% ${p4}%, #dce9dd ${p4}% 100%)`,
                                 }}
                               >
                                 <div className="donut-core">
@@ -650,25 +650,25 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                                 </div>
                                 <div className="legend-row">
                                   <span>
-                                    <i className="swatch advance" /> Thợ ứng tiền ({pctOf(advances)}%)
-                                  </span>
-                                  <strong>{money(advances)}</strong>
-                                </div>
-                                <div className="legend-row">
-                                  <span>
-                                    <i className="swatch labor" /> Lương còn trả ({pctOf(laborNet)}%)
-                                  </span>
-                                  <strong>{money(laborNet)}</strong>
-                                </div>
-                                <div className="legend-row">
-                                  <span>
                                     <i className="swatch pending" /> Chi hộ chưa trả ({pctOf(pending)}%)
                                   </span>
                                   <strong>{money(pending)}</strong>
                                 </div>
                                 <div className="legend-row">
                                   <span>
-                                    <i className="swatch balance" /> Còn lại ({Math.max(0, pctOf(remaining))}%)
+                                    <i className="swatch advance" /> Lương thợ ứng ({pctOf(advances)}%)
+                                  </span>
+                                  <strong>{money(advances)}</strong>
+                                </div>
+                                <div className="legend-row">
+                                  <span>
+                                    <i className="swatch labor" /> Lương dự kiến ({pctOf(laborNet)}%)
+                                  </span>
+                                  <strong>{money(laborNet)}</strong>
+                                </div>
+                                <div className="legend-row">
+                                  <span>
+                                    <i className="swatch balance" /> Dự kiến còn lại ({Math.max(0, pctOf(remaining))}%)
                                   </span>
                                   <strong className={remaining < 0 ? 'negative' : ''}>{money(remaining)}</strong>
                                 </div>
@@ -676,7 +676,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                             </div>
                             <div className="balance-strip">
                               <span>
-                                Tổng lương phát sinh<strong>{money(laborCost)}</strong>
+                                Tổng lương dự kiến<strong>{money(laborCost)}</strong>
                               </span>
                               <span>
                                 Tổng chi gồm lương & chi hộ

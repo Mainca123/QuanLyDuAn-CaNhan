@@ -334,6 +334,7 @@ class ProjectBanner extends StatelessWidget {
           stops: [0.0, 0.64, 1.0],
         ),
         borderRadius: BorderRadius.circular(17),
+        boxShadow: const [BoxShadow(color: Color(0x33142C24), blurRadius: 16, offset: Offset(0, 6))],
       ),
       child: Padding(
         padding: EdgeInsets.all(compact ? 15 : 18),
@@ -509,7 +510,10 @@ class _KpiCard extends StatelessWidget {
           color: Colors.white,
           border: Border.all(color: line),
           borderRadius: BorderRadius.circular(16),
-          boxShadow: const [BoxShadow(color: Color(0x091D3B28), blurRadius: 3, offset: Offset(0, 2))],
+          boxShadow: const [
+            BoxShadow(color: Color(0x14142C24), blurRadius: 12, offset: Offset(0, 4)),
+            BoxShadow(color: Color(0x0A142C24), blurRadius: 3, offset: Offset(0, 1)),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -519,7 +523,11 @@ class _KpiCard extends StatelessWidget {
                 Container(
                   width: 30,
                   height: 30,
-                  decoration: BoxDecoration(color: data.iconBg, borderRadius: BorderRadius.circular(8)),
+                  decoration: BoxDecoration(
+                    color: data.iconBg,
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: const [BoxShadow(color: Color(0x1C142C24), blurRadius: 6, offset: Offset(0, 2))],
+                  ),
                   child: Icon(data.icon, size: 17, color: data.iconFg),
                 ),
                 const SizedBox(width: 7),
@@ -580,7 +588,10 @@ class WebPanel extends StatelessWidget {
           color: Colors.white,
           border: Border.all(color: line),
           borderRadius: BorderRadius.circular(16),
-          boxShadow: const [BoxShadow(color: Color(0x091D3B28), blurRadius: 3, offset: Offset(0, 2))],
+          boxShadow: const [
+            BoxShadow(color: Color(0x14142C24), blurRadius: 12, offset: Offset(0, 4)),
+            BoxShadow(color: Color(0x0A142C24), blurRadius: 3, offset: Offset(0, 1)),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -594,7 +605,11 @@ class WebPanel extends StatelessWidget {
                       Container(
                         width: 32,
                         height: 32,
-                        decoration: BoxDecoration(color: const Color(0xFFEBF3EB), borderRadius: BorderRadius.circular(9)),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEBF3EB),
+                          borderRadius: BorderRadius.circular(9),
+                          boxShadow: const [BoxShadow(color: Color(0x1C142C24), blurRadius: 6, offset: Offset(0, 2))],
+                        ),
                         child: Icon(icon, size: 17, color: const Color(0xFF27694F)),
                       ),
                       const SizedBox(width: 9),
@@ -681,10 +696,14 @@ class AvatarBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolved = resolveMediaUrl(avatarUrl);
-    return ClipOval(
-      child: SizedBox(
-        width: size,
-        height: size,
+    return Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: Color(0x20142C24), blurRadius: 6, offset: Offset(0, 2))],
+      ),
+      child: ClipOval(
         child: resolved.isEmpty
             ? _fallback()
             : Image.network(
@@ -779,13 +798,13 @@ class _DonutPainter extends CustomPainter {
       ..strokeWidth = stroke;
     canvas.drawArc(rect, 0, math.pi * 2, false, bgPaint);
 
-    final totalUsed = directSpend + advances + laborNet + pending;
+    final totalUsed = directSpend + pending + advances + laborNet;
     final scale = math.max(1, math.max(budget, totalUsed)).toDouble();
     final segments = <(double, Color)>[
       (directSpend / scale, const Color(0xFF328061)),
+      (pending / scale, const Color(0xFFD96B52)),
       (advances / scale, const Color(0xFFE7B760)),
       (laborNet / scale, const Color(0xFF4F7CAC)),
-      (pending / scale, const Color(0xFFD96B52)),
     ];
 
     var start = -math.pi / 2;

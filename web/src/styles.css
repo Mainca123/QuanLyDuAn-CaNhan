@@ -99,6 +99,8 @@ h1 { font-size: clamp(1.65rem, 2.55vw, 2.15rem); font-weight: 760; letter-spacin
 .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
 .swatch.spend { background: #328061; }
 .swatch.advance { background: #e7b760; }
+.swatch.labor { background: #4f7cac; }
+.swatch.pending { background: #d96b52; }
 .swatch.balance { background: #cddfd0; }
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: end; gap: 5px; margin: 0 16px; }
 .week button { background: #f5f8f4; color: var(--muted); border: 1px solid #e5ece5; border-radius: 8px; display: grid; gap: 4px; justify-items: center; padding: 6px 1px; }

@@ -523,84 +523,96 @@ class _BudgetDonutPanel extends StatelessWidget {
   final VoidCallback onViewFinance;
 
   @override
-  Widget build(BuildContext context) => WebPanel(
-        title: 'Phân bổ ngân sách',
-        icon: Icons.pie_chart_outline_rounded,
-        trailing: TextButton(
-          onPressed: onViewFinance,
-          style: TextButton.styleFrom(foregroundColor: green, visualDensity: VisualDensity.compact),
-          child: const Text('Xem sổ chi', style: TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        padding: EdgeInsets.zero,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
-              child: Row(
-                children: [
-                  BudgetDonutChart(
-                    expenses: stats.expenses,
-                    advances: stats.advances,
-                    reimbursed: stats.reimbursed,
-                    budget: stats.budget,
-                    spent: stats.spent,
-                    size: 104,
+  Widget build(BuildContext context) {
+    final directSpend = stats.expenses + stats.reimbursed;
+    final advances = stats.advances;
+    final laborNet = math.max(0, stats.laborCost - advances);
+    final pending = stats.pending;
+    final totalUsed = directSpend + advances + laborNet + pending;
+    final remaining = stats.budget - totalUsed;
+    int pctOf(int v) => ((v / math.max(1, stats.budget)) * 100).round();
+
+    return WebPanel(
+      title: 'Phân bổ ngân sách',
+      icon: Icons.pie_chart_outline_rounded,
+      trailing: TextButton(
+        onPressed: onViewFinance,
+        style: TextButton.styleFrom(foregroundColor: green, visualDensity: VisualDensity.compact),
+        child: const Text('Xem sổ chi', style: TextStyle(fontWeight: FontWeight.w700)),
+      ),
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+            child: Row(
+              children: [
+                BudgetDonutChart(
+                  directSpend: directSpend,
+                  advances: advances,
+                  laborNet: laborNet,
+                  pending: pending,
+                  budget: stats.budget,
+                  size: 98,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    children: [
+                      _LegendLine(color: const Color(0xFF328061), label: 'Chi trực tiếp (${pctOf(directSpend)}%)', value: '${formatMoney(directSpend)} đ'),
+                      const SizedBox(height: 6),
+                      _LegendLine(color: const Color(0xFFE7B760), label: 'Thợ ứng tiền (${pctOf(advances)}%)', value: '${formatMoney(advances)} đ'),
+                      const SizedBox(height: 6),
+                      _LegendLine(color: const Color(0xFF4F7CAC), label: 'Lương còn trả (${pctOf(laborNet)}%)', value: '${formatMoney(laborNet)} đ'),
+                      const SizedBox(height: 6),
+                      _LegendLine(color: const Color(0xFFD96B52), label: 'Chi hộ chưa trả (${pctOf(pending)}%)', value: '${formatMoney(pending)} đ'),
+                      const SizedBox(height: 6),
+                      _LegendLine(color: const Color(0xFFCDDFD0), label: 'Còn lại (${math.max(0, pctOf(remaining))}%)', value: '${formatMoney(remaining)} đ', negative: remaining < 0),
+                    ],
                   ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        _LegendLine(color: const Color(0xFF328061), label: 'Chi trực tiếp', value: '${formatMoney(stats.expenses)} đ'),
-                        const SizedBox(height: 7),
-                        _LegendLine(color: const Color(0xFFE7B760), label: 'Thợ ứng tiền', value: '${formatMoney(stats.advances)} đ'),
-                        const SizedBox(height: 7),
-                        _LegendLine(color: const Color(0xFF6384AD), label: 'Tiền công phát sinh', value: '${formatMoney(stats.laborCost)} đ'),
-                        const SizedBox(height: 7),
-                        _LegendLine(color: const Color(0xFFCDDFD0), label: 'Còn lại', value: '${formatMoney(stats.balance)} đ', negative: stats.balance < 0),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: const BoxDecoration(
-                color: Color(0xFFF4F8F3),
-                border: Border(top: BorderSide(color: line)),
-                borderRadius: BorderRadius.vertical(bottom: Radius.circular(15)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Chi hộ chờ trả', style: TextStyle(color: muted, fontSize: 12)),
-                        const SizedBox(height: 2),
-                        Text('${formatMoney(stats.pending)} đ', style: const TextStyle(color: ink, fontSize: 13.5, fontWeight: FontWeight.w800)),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        const Text('Dự kiến còn sau trả', style: TextStyle(color: muted, fontSize: 12)),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${formatMoney(stats.available)} đ',
-                          style: TextStyle(color: stats.available < 0 ? red : ink, fontSize: 13.5, fontWeight: FontWeight.w800),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: const BoxDecoration(
+              color: Color(0xFFF4F8F3),
+              border: Border(top: BorderSide(color: line)),
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(15)),
             ),
-          ],
-        ),
-      );
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Tổng lương phát sinh', style: TextStyle(color: muted, fontSize: 11.5)),
+                      const SizedBox(height: 2),
+                      Text('${formatMoney(stats.laborCost)} đ', style: const TextStyle(color: ink, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      const Text('Tổng chi gồm lương & chi hộ', style: TextStyle(color: muted, fontSize: 11.5)),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${formatMoney(totalUsed)} đ',
+                        style: TextStyle(color: remaining < 0 ? red : ink, fontSize: 13.5, fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _WeeklyAttendancePanel extends StatelessWidget {

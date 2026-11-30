@@ -590,64 +590,80 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                           Xem sổ chi
                         </button>
                       </div>
-                      <div className="budget-body">
-                        <div
-                          className="donut"
-                          style={{
-                            background: (() => {
-                              const scale = Math.max(1, summary.stats.budget, summary.stats.spent);
-                              const e = (summary.stats.expenses / scale) * 100;
-                              const a = ((summary.stats.expenses + summary.stats.advances) / scale) * 100;
-                              const p = (summary.stats.spent / scale) * 100;
-                              return `conic-gradient(#328061 0% ${e}%, #e7b760 ${e}% ${a}%, #6384ad ${a}% ${p}%, #dce9dd ${p}% 100%)`;
-                            })(),
-                          }}
-                        >
-                          <div className="donut-core">
-                            <strong>
-                              {Math.round((summary.stats.spent / Math.max(1, summary.stats.budget)) * 100)}%
-                            </strong>
-                            <small>đã chi</small>
-                          </div>
-                        </div>
-                        <div className="legend">
-                          <div className="legend-row">
-                            <span>
-                              <i className="swatch spend" /> Chi trực tiếp
-                            </span>
-                            <strong>{money(summary.stats.expenses)}</strong>
-                          </div>
-                          <div className="legend-row">
-                            <span>
-                              <i className="swatch advance" /> Thợ ứng tiền
-                            </span>
-                            <strong>{money(summary.stats.advances)}</strong>
-                          </div>
-                          <div className="legend-row">
-                            <span>
-                              <i className="swatch reimbursed" /> Tiền công phát sinh
-                            </span>
-                            <strong>{money(summary.stats.laborCost ?? 0)}</strong>
-                          </div>
-                          <div className="legend-row">
-                            <span>
-                              <i className="swatch balance" /> Còn lại (chưa trừ công)
-                            </span>
-                            <strong>{money(summary.stats.balance)}</strong>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="balance-strip">
-                        <span>
-                          Chi hộ chờ trả<strong>{money(summary.stats.pending)}</strong>
-                        </span>
-                        <span>
-                          Dự kiến còn sau công & chi hộ
-                          <strong className={summary.stats.available < 0 ? 'negative' : ''}>
-                            {money(summary.stats.available)}
-                          </strong>
-                        </span>
-                      </div>
+                      {(() => {
+                        const directSpend = summary.stats.expenses + summary.stats.reimbursed;
+                        const advances = summary.stats.advances;
+                        const laborCost = summary.stats.laborCost ?? 0;
+                        const laborNet = Math.max(0, laborCost - advances);
+                        const pending = summary.stats.pending;
+                        const totalUsed = directSpend + advances + laborNet + pending;
+                        const budget = summary.stats.budget;
+                        const remaining = budget - totalUsed;
+                        const scale = Math.max(1, budget, totalUsed);
+                        const pctOf = (v: number) => Math.round((v / Math.max(1, budget)) * 100);
+                        const p1 = (directSpend / scale) * 100;
+                        const p2 = ((directSpend + advances) / scale) * 100;
+                        const p3 = ((directSpend + advances + laborNet) / scale) * 100;
+                        const p4 = (totalUsed / scale) * 100;
+                        return (
+                          <>
+                            <div className="budget-body">
+                              <div
+                                className="donut"
+                                style={{
+                                  background: `conic-gradient(#328061 0% ${p1}%, #e7b760 ${p1}% ${p2}%, #4f7cac ${p2}% ${p3}%, #d96b52 ${p3}% ${p4}%, #dce9dd ${p4}% 100%)`,
+                                }}
+                              >
+                                <div className="donut-core">
+                                  <strong>{pctOf(totalUsed)}%</strong>
+                                  <small>đã dùng</small>
+                                </div>
+                              </div>
+                              <div className="legend">
+                                <div className="legend-row">
+                                  <span>
+                                    <i className="swatch spend" /> Chi trực tiếp ({pctOf(directSpend)}%)
+                                  </span>
+                                  <strong>{money(directSpend)}</strong>
+                                </div>
+                                <div className="legend-row">
+                                  <span>
+                                    <i className="swatch advance" /> Thợ ứng tiền ({pctOf(advances)}%)
+                                  </span>
+                                  <strong>{money(advances)}</strong>
+                                </div>
+                                <div className="legend-row">
+                                  <span>
+                                    <i className="swatch labor" /> Lương còn trả ({pctOf(laborNet)}%)
+                                  </span>
+                                  <strong>{money(laborNet)}</strong>
+                                </div>
+                                <div className="legend-row">
+                                  <span>
+                                    <i className="swatch pending" /> Chi hộ chưa trả ({pctOf(pending)}%)
+                                  </span>
+                                  <strong>{money(pending)}</strong>
+                                </div>
+                                <div className="legend-row">
+                                  <span>
+                                    <i className="swatch balance" /> Còn lại ({Math.max(0, pctOf(remaining))}%)
+                                  </span>
+                                  <strong className={remaining < 0 ? 'negative' : ''}>{money(remaining)}</strong>
+                                </div>
+                              </div>
+                            </div>
+                            <div className="balance-strip">
+                              <span>
+                                Tổng lương phát sinh<strong>{money(laborCost)}</strong>
+                              </span>
+                              <span>
+                                Tổng chi gồm lương & chi hộ
+                                <strong className={remaining < 0 ? 'negative' : ''}>{money(totalUsed)}</strong>
+                              </span>
+                            </div>
+                          </>
+                        );
+                      })()}
                     </section>
 
                     <section className="panel">

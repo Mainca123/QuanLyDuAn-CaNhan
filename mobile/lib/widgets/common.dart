@@ -703,24 +703,25 @@ class AvatarBadge extends StatelessWidget {
 class BudgetDonutChart extends StatelessWidget {
   const BudgetDonutChart({
     super.key,
-    required this.expenses,
+    required this.directSpend,
     required this.advances,
-    required this.reimbursed,
+    required this.laborNet,
+    required this.pending,
     required this.budget,
-    required this.spent,
-    this.size = 112,
+    this.size = 108,
   });
 
-  final int expenses;
+  final int directSpend;
   final int advances;
-  final int reimbursed;
+  final int laborNet;
+  final int pending;
   final int budget;
-  final int spent;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    final pct = ((spent / math.max(1, budget)) * 100).round();
+    final totalUsed = directSpend + advances + laborNet + pending;
+    final pct = ((totalUsed / math.max(1, budget)) * 100).round();
     return SizedBox(
       width: size,
       height: size,
@@ -730,11 +731,11 @@ class BudgetDonutChart extends StatelessWidget {
           CustomPaint(
             size: Size.square(size),
             painter: _DonutPainter(
-              expenses: expenses,
+              directSpend: directSpend,
               advances: advances,
-              reimbursed: reimbursed,
+              laborNet: laborNet,
+              pending: pending,
               budget: budget,
-              spent: spent,
             ),
           ),
           Column(
@@ -742,9 +743,9 @@ class BudgetDonutChart extends StatelessWidget {
             children: [
               Text(
                 '$pct%',
-                style: const TextStyle(color: ink, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.5),
+                style: const TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: -0.5),
               ),
-              const Text('đã chi', style: TextStyle(color: muted, fontSize: 11)),
+              const Text('đã dùng', style: TextStyle(color: muted, fontSize: 10.5)),
             ],
           ),
         ],
@@ -755,18 +756,18 @@ class BudgetDonutChart extends StatelessWidget {
 
 class _DonutPainter extends CustomPainter {
   const _DonutPainter({
-    required this.expenses,
+    required this.directSpend,
     required this.advances,
-    required this.reimbursed,
+    required this.laborNet,
+    required this.pending,
     required this.budget,
-    required this.spent,
   });
 
-  final int expenses;
+  final int directSpend;
   final int advances;
-  final int reimbursed;
+  final int laborNet;
+  final int pending;
   final int budget;
-  final int spent;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -778,11 +779,13 @@ class _DonutPainter extends CustomPainter {
       ..strokeWidth = stroke;
     canvas.drawArc(rect, 0, math.pi * 2, false, bgPaint);
 
-    final scale = math.max(1, math.max(budget, spent)).toDouble();
+    final totalUsed = directSpend + advances + laborNet + pending;
+    final scale = math.max(1, math.max(budget, totalUsed)).toDouble();
     final segments = <(double, Color)>[
-      (expenses / scale, const Color(0xFF328061)),
+      (directSpend / scale, const Color(0xFF328061)),
       (advances / scale, const Color(0xFFE7B760)),
-      (reimbursed / scale, const Color(0xFF6384AD)),
+      (laborNet / scale, const Color(0xFF4F7CAC)),
+      (pending / scale, const Color(0xFFD96B52)),
     ];
 
     var start = -math.pi / 2;
@@ -800,11 +803,11 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
-      oldDelegate.expenses != expenses ||
+      oldDelegate.directSpend != directSpend ||
       oldDelegate.advances != advances ||
-      oldDelegate.reimbursed != reimbursed ||
-      oldDelegate.budget != budget ||
-      oldDelegate.spent != spent;
+      oldDelegate.laborNet != laborNet ||
+      oldDelegate.pending != pending ||
+      oldDelegate.budget != budget;
 }
 
 class SectionHeading extends StatelessWidget {

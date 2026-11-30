@@ -530,7 +530,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                   {!activeProject.settled && (
                     <section className="quick-bar">
                       <button type="button" className="btn primary" onClick={openQuickAttendance}>
-                        <Check size={16} /> Chấm công hôm nay
+                        <Check size={16} /> Chấm công ngay
                       </button>
                       <button type="button" className="btn" onClick={() => openEntryModal('EXPENSE')}>
                         <Receipt size={16} /> Chi trực tiếp
@@ -897,7 +897,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                   {!activeProject.settled && (
                     <section className="att-action-bar" style={{ marginTop: 16 }}>
                       <button type="button" className="btn primary" onClick={openQuickAttendance}>
-                        <Check size={16} /> Chấm công hôm nay
+                        <Check size={16} /> Chấm công ngay
                       </button>
                       <button type="button" className="btn" onClick={openMultiAttendance}>
                         <Calendar size={16} /> Chấm công nhiều ngày

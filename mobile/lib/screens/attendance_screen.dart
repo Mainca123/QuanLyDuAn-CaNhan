@@ -117,7 +117,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       showDragHandle: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) => _AttendanceEntrySheet(
+      builder: (context) => AttendanceEntrySheet(
         api: widget.state.api,
         project: project,
         workers: _workers,
@@ -206,7 +206,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                   child: FilledButton.icon(
                     onPressed: () => _openAttendance(chooseDate: false),
                     icon: const Icon(Icons.check_rounded, size: 17),
-                    label: const Text('Chấm công hôm nay', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    label: const Text('Chấm công ngay', maxLines: 1, overflow: TextOverflow.ellipsis),
                   ),
                 ),
                 const SizedBox(width: 9),
@@ -331,8 +331,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   }
 }
 
-class _AttendanceEntrySheet extends StatefulWidget {
-  const _AttendanceEntrySheet({required this.api, required this.project, required this.workers, required this.existing, required this.date});
+class AttendanceEntrySheet extends StatefulWidget {
+  const AttendanceEntrySheet({super.key, required this.api, required this.project, required this.workers, required this.existing, required this.date});
   final ApiService api;
   final Project project;
   final List<Worker> workers;
@@ -340,10 +340,10 @@ class _AttendanceEntrySheet extends StatefulWidget {
   final DateTime date;
 
   @override
-  State<_AttendanceEntrySheet> createState() => _AttendanceEntrySheetState();
+  State<AttendanceEntrySheet> createState() => _AttendanceEntrySheetState();
 }
 
-class _AttendanceEntrySheetState extends State<_AttendanceEntrySheet> {
+class _AttendanceEntrySheetState extends State<AttendanceEntrySheet> {
   late final Map<String, double> _units;
   bool _saving = false;
   String? _error;

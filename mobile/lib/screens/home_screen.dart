@@ -6,6 +6,8 @@ import '../app_state.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../widgets/common.dart';
+import 'attendance_screen.dart';
+import 'finance_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.state, required this.onNavigate});
@@ -308,6 +310,68 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _openQuickAttendance(Project project) async {
+    if (project.settled) return;
+    try {
+      final workers = await widget.state.api.getWorkers(projectId: project.id);
+      if (!mounted) return;
+      final today = DateTime.now();
+      final saved = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        builder: (context) => AttendanceEntrySheet(
+          api: widget.state.api,
+          project: project,
+          workers: workers,
+          existing: _summary?.shifts.where((shift) => shift.workDate == dayKey(today)).toList() ?? const [],
+          date: today,
+        ),
+      );
+      if (saved == true) {
+        widget.state.dataChanged();
+        if (mounted) _snack('Đã lưu bảng chấm công.');
+      }
+    } on ApiException catch (error) {
+      if (mounted) _snack(error.message);
+    }
+  }
+
+  Future<void> _openQuickFinanceEntry(Project project, String type) async {
+    if (project.settled) return;
+    try {
+      final values = await Future.wait<Object>([
+        widget.state.api.getCategories(),
+        widget.state.api.getWorkers(projectId: project.id),
+      ]);
+      if (!mounted) return;
+      final categories = values[0] as List<ExpenseCategory>;
+      final workers = values[1] as List<Worker>;
+      final saved = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        backgroundColor: Colors.white,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        builder: (context) => FinanceEntrySheet(
+          api: widget.state.api,
+          project: project,
+          type: type,
+          categories: categories,
+          workers: workers,
+        ),
+      );
+      if (saved == true) {
+        widget.state.dataChanged();
+        if (mounted) _snack('Đã lưu giao dịch.');
+      }
+    } on ApiException catch (error) {
+      if (mounted) _snack(error.message);
+    }
+  }
+
   void _snack(String message) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), behavior: SnackBarBehavior.floating));
   }
@@ -364,20 +428,20 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
             if (!project.settled) ...[
               const SizedBox(height: 12),
-              // Exact Web .quick-bar 2x2 grid
+              // Exact Web .quick-bar 2x2 grid — opens modals directly without switching tabs
               Row(
                 children: [
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: () => widget.onNavigate(2),
+                      onPressed: () => _openQuickAttendance(project),
                       icon: const Icon(Icons.check_rounded, size: 17),
-                      label: const Text('Chấm công hôm nay', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      label: const Text('Chấm công ngay', maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => widget.onNavigate(3),
+                      onPressed: () => _openQuickFinanceEntry(project, 'EXPENSE'),
                       icon: const Icon(Icons.receipt_outlined, size: 17, color: green),
                       label: const Text('Chi trực tiếp', maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
@@ -389,7 +453,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => widget.onNavigate(3),
+                      onPressed: () => _openQuickFinanceEntry(project, 'ADVANCE'),
                       icon: const Icon(Icons.arrow_forward_rounded, size: 17, color: green),
                       label: const Text('Thợ ứng tiền', maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
@@ -397,7 +461,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => widget.onNavigate(3),
+                      onPressed: () => _openQuickFinanceEntry(project, 'OUTLAY'),
                       icon: const Icon(Icons.shopping_bag_outlined, size: 17, color: green),
                       label: const Text('Thợ chi hộ', maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),

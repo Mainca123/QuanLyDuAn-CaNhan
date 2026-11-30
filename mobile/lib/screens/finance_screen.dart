@@ -104,7 +104,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       showDragHandle: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) => _EntryFormSheet(
+      builder: (context) => FinanceEntrySheet(
         api: widget.state.api,
         project: project,
         type: type,
@@ -594,8 +594,9 @@ class _LedgerItem extends StatelessWidget {
   }
 }
 
-class _EntryFormSheet extends StatefulWidget {
-  const _EntryFormSheet({
+class FinanceEntrySheet extends StatefulWidget {
+  const FinanceEntrySheet({
+    super.key,
     required this.api,
     required this.project,
     required this.type,
@@ -611,10 +612,10 @@ class _EntryFormSheet extends StatefulWidget {
   final List<Worker> workers;
 
   @override
-  State<_EntryFormSheet> createState() => _EntryFormSheetState();
+  State<FinanceEntrySheet> createState() => _EntryFormSheetState();
 }
 
-class _EntryFormSheetState extends State<_EntryFormSheet> {
+class _EntryFormSheetState extends State<FinanceEntrySheet> {
   final _title = TextEditingController();
   final _amount = TextEditingController();
   final _note = TextEditingController();

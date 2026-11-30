@@ -72,6 +72,7 @@ h1 { font-size: clamp(1.65rem, 2.55vw, 2.15rem); font-weight: 760; letter-spacin
 .grid { display: grid; gap: 16px; }
 .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 17px 0; }
 .metrics.metrics-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.metrics.metrics-fin-3x2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .metric, .panel, .project-card { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); box-shadow: 0 2px 3px #1d3b2809; }
 .metric { padding: 14px 15px; min-width: 0; }
 .metric-top { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; font-weight: 670; }

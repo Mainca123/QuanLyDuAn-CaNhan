@@ -75,10 +75,10 @@ class AppState extends ChangeNotifier {
     }
     if (selectedProjectId == null && projects.isNotEmpty) {
       final ongoing = projects.where((p) => !p.settled).toList();
-      if (ongoing.length > 2) {
+      if (ongoing.length > 1) {
         selectedProjectId = null;
       } else {
-        selectedProjectId = ongoing.isNotEmpty ? ongoing.first.id : projects.first.id;
+        selectedProjectId = ongoing.isNotEmpty ? ongoing.first.id : null;
       }
     }
     if (notify) notifyListeners();

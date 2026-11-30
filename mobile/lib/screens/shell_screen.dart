@@ -6,6 +6,7 @@ import '../widgets/common.dart';
 import 'attendance_screen.dart';
 import 'finance_screen.dart';
 import 'home_screen.dart';
+import 'profile_screen.dart';
 import 'workers_screen.dart';
 
 class ShellScreen extends StatefulWidget {
@@ -28,6 +29,7 @@ class _ShellScreenState extends State<ShellScreen> {
       WorkersScreen(state: widget.state),
       AttendanceScreen(state: widget.state),
       FinanceScreen(state: widget.state, onNavigate: (index) => setState(() => _index = index)),
+      ProfileScreen(state: widget.state),
     ];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) UpdateService.checkSilently(context);
@@ -136,6 +138,11 @@ class _ShellScreenState extends State<ShellScreen> {
               icon: Icon(Icons.account_balance_wallet_outlined, color: muted),
               selectedIcon: Icon(Icons.account_balance_wallet_rounded, color: Color(0xFF1F5A42)),
               label: 'Chi phí',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded, color: muted),
+              selectedIcon: Icon(Icons.person_rounded, color: Color(0xFF1F5A42)),
+              label: 'Cá nhân',
             ),
           ],
         ),

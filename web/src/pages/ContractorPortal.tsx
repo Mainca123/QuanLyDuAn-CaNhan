@@ -19,6 +19,10 @@ import {
   Wallet,
   ArrowRight,
   Camera,
+  User,
+  KeyRound,
+  Download,
+  RefreshCw,
 } from 'lucide-react';
 import { api, uploadFile } from '../lib/api';
 import {
@@ -59,7 +63,7 @@ interface ContractorPortalProps {
   notify: (msg: string) => void;
 }
 
-type UserTab = 'home' | 'workers' | 'attendance' | 'finance';
+type UserTab = 'home' | 'workers' | 'attendance' | 'finance' | 'profile';
 
 export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogout, notify }) => {
   const today = todayVN();
@@ -138,6 +142,19 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
   const [fFieldErrors, setFFieldErrors] = useState<Record<string, string>>({});
   const [fError, setFError] = useState('');
 
+  // Profile / Change Password / App Version check state
+  const [pwCurrent, setPwCurrent] = useState('');
+  const [pwNew, setPwNew] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
+  const [pwErrors, setPwErrors] = useState<Record<string, string>>({});
+  const [pwSaving, setPwSaving] = useState(false);
+  const [latestRelease, setLatestRelease] = useState<{ version: string; apkUrl: string; checking: boolean; error: string }>({
+    version: '',
+    apkUrl: '',
+    checking: false,
+    error: '',
+  });
+
   // Global Confirm dialog
   const [confirmCfg, setConfirmCfg] = useState<{
     open: boolean;
@@ -177,7 +194,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
     setCategories(cList);
     if (!keepSelection) {
       const ongoing = pList.filter((p) => !p.settled);
-      setActiveProjectId(ongoing.length > 2 ? '' : (ongoing[0]?.id ?? pList[0]?.id ?? ''));
+      setActiveProjectId(ongoing.length === 1 ? ongoing[0].id : '');
     } else if (activeProjectId && !pList.some((p) => p.id === activeProjectId)) {
       setActiveProjectId('');
     }
@@ -353,6 +370,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
     ['workers', 'Nhân công', <Users size={18} />],
     ['attendance', 'Chấm công', <Calendar size={18} />],
     ['finance', 'Chi phí', <Wallet size={18} />],
+    ['profile', 'Cá nhân', <User size={18} />],
   ];
 
   // Filtered workers (fuzzy diacritic-insensitive search)
@@ -1047,10 +1065,12 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                     const laborCost = summary.stats.laborCost ?? 0;
                     const laborNet = Math.max(0, laborCost - advances);
                     const pending = summary.stats.pending;
+                    const actualBalance = summary.stats.budget - (directSpend + advances);
                     const totalUsed = directSpend + advances + laborNet + pending;
                     const projectedRemaining = summary.stats.budget - totalUsed;
                     return (
-                      <section className="grid metrics metrics-6">
+                      <section className="grid metrics metrics-fin-3x2">
+                        {/* Hàng 1: Chi trực tiếp (gồm chi hộ đã trả) & Chi hộ đợi trả */}
                         <article className="metric">
                           <div className="metric-top">
                             <span className="metric-icon mint">
@@ -1064,9 +1084,21 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                         <article className="metric">
                           <div className="metric-top">
                             <span className="metric-icon amber">
+                              <ShoppingBag size={17} />
+                            </span>
+                            Chi hộ đợi trả
+                          </div>
+                          <strong>{money(pending)}</strong>
+                          <small>Chưa trả tiền cho người chi hộ</small>
+                        </article>
+
+                        {/* Hàng 2: Lương ứng trước & Tổng lương dự kiến cần trả */}
+                        <article className="metric">
+                          <div className="metric-top">
+                            <span className="metric-icon amber">
                               <ArrowRight size={17} />
                             </span>
-                            Tiền công đã ứng
+                            Lương ứng trước
                           </div>
                           <strong>{money(advances)}</strong>
                           <small>Khoản thợ đã ứng trước</small>
@@ -1076,37 +1108,31 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                             <span className="metric-icon blue">
                               <Clock size={17} />
                             </span>
-                            Lương công dự kiến
+                            Tổng lương dự kiến cần trả
                           </div>
-                          <strong>{money(laborCost)}</strong>
-                          <small>{number(summary.stats.units)} công đã chấm</small>
+                          <strong>{money(laborNet)}</strong>
+                          <small>Tổng lương {money(laborCost)} − ứng trước</small>
                         </article>
+
+                        {/* Hàng 3: Ngân sách còn lại thực tế & Tiền dư dự kiến */}
                         <article className="metric">
                           <div className="metric-top">
                             <span className="metric-icon blue">
                               <Wallet size={17} />
                             </span>
-                            Lương dự kiến cần trả
+                            Ngân sách còn lại thực tế
                           </div>
-                          <strong>{money(laborNet)}</strong>
-                          <small>Lương dự kiến − đã ứng</small>
-                        </article>
-                        <article className="metric">
-                          <div className="metric-top">
-                            <span className="metric-icon amber">
-                              <ShoppingBag size={17} />
-                            </span>
-                            Chi hộ chờ trả
-                          </div>
-                          <strong>{money(pending)}</strong>
-                          <small>Chưa hoàn lại cho thợ</small>
+                          <strong className={actualBalance < 0 ? 'negative' : ''}>
+                            {money(actualBalance)}
+                          </strong>
+                          <small>Ngân sách trừ tiền đã xuất thực tế</small>
                         </article>
                         <article className="metric">
                           <div className="metric-top">
                             <span className="metric-icon mint">
                               <PieChart size={17} />
                             </span>
-                            Dự kiến còn lại
+                            Tiền dư dự kiến
                           </div>
                           <strong className={projectedRemaining < 0 ? 'negative' : ''}>
                             {money(projectedRemaining)}
@@ -1114,7 +1140,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                           <small>
                             {projectedRemaining < 0
                               ? 'Vượt ngân sách dự kiến'
-                              : 'Đã trừ chi trực tiếp, lương & chi hộ'}
+                              : 'Đã trừ mọi khoản trực tiếp & dự kiến'}
                           </small>
                         </article>
                       </section>
@@ -1310,10 +1336,212 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
               )}
             </>
           )}
+          {/* TAB 5: CÁ NHÂN */}
+          {tab === 'profile' && (
+            <>
+              <div className="page-head">
+                <div>
+                  <h1>Cá nhân</h1>
+                </div>
+              </div>
+
+              <section className="panel" style={{ marginBottom: 16 }}>
+                <div className="panel-head">
+                  <div className="panel-title">
+                    <span className="avatar" style={{ width: 44, height: 44, fontSize: 15 }}>
+                      {workerInitials(user.name)}
+                    </span>
+                    <div>
+                      <h2>{user.name}</h2>
+                      <p>Tài khoản Chủ thầu</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="dialog-body" style={{ paddingTop: 4 }}>
+                  <div className="daily-item" style={{ paddingInline: 0 }}>
+                    <div className="daily-item-body">
+                      <span className="daily-role">Tên đăng nhập</span>
+                      <span className="daily-name">{user.username}</span>
+                    </div>
+                  </div>
+                  <div className="daily-item" style={{ paddingInline: 0 }}>
+                    <div className="daily-item-body">
+                      <span className="daily-role">Số điện thoại</span>
+                      <span className="daily-name">{user.phone || 'Chưa cập nhật'}</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="panel" style={{ marginBottom: 16 }}>
+                <div className="panel-head">
+                  <div className="panel-title">
+                    <span className="panel-icon">
+                      <KeyRound size={17} />
+                    </span>
+                    <div>
+                      <h2>Đổi mật khẩu</h2>
+                      <p>Cập nhật mật khẩu đăng nhập tài khoản của bạn</p>
+                    </div>
+                  </div>
+                </div>
+                <form
+                  noValidate
+                  className="dialog-body"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const errs: Record<string, string> = {};
+                    if (!pwCurrent) errs.current = 'Không được bỏ trống';
+                    if (!pwNew) errs.newPw = 'Không được bỏ trống';
+                    else if (pwNew.length < 4) errs.newPw = 'Mật khẩu mới cần ít nhất 4 ký tự';
+                    if (!pwConfirm) errs.confirm = 'Không được bỏ trống';
+                    else if (pwConfirm !== pwNew) errs.confirm = 'Mật khẩu xác nhận không khớp';
+                    if (Object.keys(errs).length > 0) {
+                      setPwErrors(errs);
+                      return;
+                    }
+                    setPwErrors({});
+                    setPwSaving(true);
+                    try {
+                      await api('/auth/change-password', {
+                        method: 'POST',
+                        body: JSON.stringify({ currentPassword: pwCurrent, newPassword: pwNew }),
+                      });
+                      setPwCurrent('');
+                      setPwNew('');
+                      setPwConfirm('');
+                      notify('Đã đổi mật khẩu thành công.');
+                    } catch (err) {
+                      setPwErrors({ current: err instanceof Error ? err.message : 'Đổi mật khẩu thất bại.' });
+                    } finally {
+                      setPwSaving(false);
+                    }
+                  }}
+                >
+                  <div className="field">
+                    <label>Mật khẩu hiện tại *</label>
+                    <input
+                      type="password"
+                      className={pwErrors.current ? 'input-invalid' : ''}
+                      value={pwCurrent}
+                      onChange={(e) => {
+                        setPwCurrent(e.target.value);
+                        setPwErrors((p) => ({ ...p, current: '' }));
+                      }}
+                    />
+                    {pwErrors.current && <span className="field-error">{pwErrors.current}</span>}
+                  </div>
+                  <div className="form-grid">
+                    <div className="field">
+                      <label>Mật khẩu mới *</label>
+                      <input
+                        type="password"
+                        className={pwErrors.newPw ? 'input-invalid' : ''}
+                        value={pwNew}
+                        onChange={(e) => {
+                          setPwNew(e.target.value);
+                          setPwErrors((p) => ({ ...p, newPw: '' }));
+                        }}
+                      />
+                      {pwErrors.newPw && <span className="field-error">{pwErrors.newPw}</span>}
+                    </div>
+                    <div className="field">
+                      <label>Xác nhận mật khẩu mới *</label>
+                      <input
+                        type="password"
+                        className={pwErrors.confirm ? 'input-invalid' : ''}
+                        value={pwConfirm}
+                        onChange={(e) => {
+                          setPwConfirm(e.target.value);
+                          setPwErrors((p) => ({ ...p, confirm: '' }));
+                        }}
+                      />
+                      {pwErrors.confirm && <span className="field-error">{pwErrors.confirm}</span>}
+                    </div>
+                  </div>
+                  <div>
+                    <button type="submit" className="btn primary" disabled={pwSaving}>
+                      <KeyRound size={15} /> {pwSaving ? 'Đang lưu...' : 'Đổi mật khẩu'}
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <section className="panel" style={{ marginBottom: 16 }}>
+                <div className="panel-head">
+                  <div className="panel-title">
+                    <span className="panel-icon">
+                      <Download size={17} />
+                    </span>
+                    <div>
+                      <h2>Phiên bản & Ứng dụng Android</h2>
+                      <p>Kiểm tra và tải bản cập nhật APK mới nhất từ GitHub</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="dialog-body">
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={latestRelease.checking}
+                      onClick={async () => {
+                        setLatestRelease((p) => ({ ...p, checking: true, error: '' }));
+                        try {
+                          const res = await fetch(
+                            'https://api.github.com/repos/Mainca123/QuanLyDuAn-CaNhan/releases/latest',
+                            { headers: { Accept: 'application/vnd.github+json' } }
+                          );
+                          if (!res.ok) throw new Error('Không kiểm tra được phiên bản mới.');
+                          const data = await res.json();
+                          const assets = Array.isArray(data.assets) ? data.assets : [];
+                          const apk = assets.find((a: { name?: string }) =>
+                            String(a.name ?? '').toLowerCase().endsWith('.apk')
+                          );
+                          setLatestRelease({
+                            version: String(data.tag_name ?? ''),
+                            apkUrl: String(apk?.browser_download_url ?? data.html_url ?? ''),
+                            checking: false,
+                            error: '',
+                          });
+                        } catch (err) {
+                          setLatestRelease((p) => ({
+                            ...p,
+                            checking: false,
+                            error: err instanceof Error ? err.message : 'Lỗi kiểm tra phiên bản.',
+                          }));
+                        }
+                      }}
+                    >
+                      <RefreshCw size={15} /> {latestRelease.checking ? 'Đang kiểm tra...' : 'Kiểm tra phiên bản mới'}
+                    </button>
+                    {latestRelease.apkUrl && (
+                      <a
+                        className="btn primary"
+                        href={latestRelease.apkUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <Download size={15} /> Tải APK {latestRelease.version}
+                      </a>
+                    )}
+                  </div>
+                  {latestRelease.version && !latestRelease.error && (
+                    <p className="form-note">Phiên bản mới nhất hiện có: <strong>{latestRelease.version}</strong></p>
+                  )}
+                  {latestRelease.error && <p className="form-error">{latestRelease.error}</p>}
+                </div>
+              </section>
+
+              <button type="button" className="btn danger" style={{ width: '100%' }} onClick={onLogout}>
+                <LogOut size={16} /> Đăng xuất khỏi tài khoản
+              </button>
+            </>
+          )}
         </main>
       </div>
 
-      <nav className="mobile-nav" style={{ '--nav-cols': 4 } as React.CSSProperties}>
+      <nav className="mobile-nav" style={{ '--nav-cols': 5 } as React.CSSProperties}>
         {navItems.map(([key, label, sym]) => (
           <button
             key={key}

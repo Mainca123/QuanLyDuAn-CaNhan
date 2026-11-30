@@ -113,6 +113,13 @@ class ApiService {
 
   Future<void> logout() => _saveToken(null);
 
+  Future<void> changePassword(String currentPassword, String newPassword) async {
+    await _request('POST', '/auth/change-password', body: {
+      'currentPassword': currentPassword,
+      'newPassword': newPassword,
+    });
+  }
+
   Future<List<Project>> getProjects() async =>
       asJsonList(await _request('GET', '/projects')).map(Project.fromJson).toList();
 
@@ -231,6 +238,9 @@ class ApiService {
 
   Future<LedgerEntry> createEntry(Map<String, dynamic> data) async =>
       LedgerEntry.fromJson(await _request('POST', '/entries', body: data));
+
+  Future<LedgerEntry> updateEntry(String entryId, Map<String, dynamic> data) async =>
+      LedgerEntry.fromJson(await _request('PATCH', '/entries/${Uri.encodeComponent(entryId)}', body: data));
 
   Future<void> deleteEntry(String entryId) async {
     await _request('DELETE', '/entries/${Uri.encodeComponent(entryId)}');

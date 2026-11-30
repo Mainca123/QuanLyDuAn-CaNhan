@@ -36,7 +36,21 @@ class UpdateService {
 
     final update = await _fetchLatestIfNewer();
     if (update == null || !context.mounted) return;
+    await _promptAndInstall(context, update);
+  }
 
+  /// Manual check triggered by user from Profile tab.
+  static Future<String> checkManually(BuildContext context) async {
+    final update = await _fetchLatestIfNewer();
+    if (!context.mounted) return '';
+    if (update == null) {
+      return 'Bạn đang dùng phiên bản mới nhất (v$currentVersion).';
+    }
+    await _promptAndInstall(context, update);
+    return 'Tìm thấy phiên bản mới v${update.version}.';
+  }
+
+  static Future<void> _promptAndInstall(BuildContext context, AppUpdateInfo update) async {
     final shouldUpdate = await showDialog<bool>(
       context: context,
       barrierDismissible: true,

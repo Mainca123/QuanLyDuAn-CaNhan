@@ -95,7 +95,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     }
   }
 
-  Future<void> _openEntryForm(String type) async {
+  Future<void> _openEntryForm(String type, {LedgerEntry? editing}) async {
     final project = widget.state.selectedProject;
     if (project == null || project.settled) return;
     final result = await showModalBottomSheet<bool>(
@@ -108,6 +108,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
         api: widget.state.api,
         project: project,
         type: type,
+        editing: editing,
         categories: _categories,
         workers: _workers,
       ),
@@ -116,7 +117,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
       widget.state.dataChanged();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã lưu giao dịch.'), behavior: SnackBarBehavior.floating),
+          SnackBar(content: Text(editing != null ? 'Đã cập nhật giao dịch.' : 'Đã lưu giao dịch.'), behavior: SnackBarBehavior.floating),
         );
       }
     }
@@ -152,20 +153,20 @@ class _FinanceScreenState extends State<FinanceScreen> {
     }
   }
 
-  Future<void> _reimburse(LedgerEntry entry) async {
+  Future<void> _markOutlayPaid(LedgerEntry entry) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Đánh dấu đã hoàn tiền?', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+        title: const Text('Đánh dấu đã trả tiền?', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
         content: Text(
-          'Ghi nhận đã hoàn ${formatMoney(entry.amount)} đ cho khoản chi hộ này.',
+          'Xác nhận đã trả ${formatMoney(entry.amount)} đ cho người chi hộ khoản này?',
           style: const TextStyle(color: muted, fontSize: 14, height: 1.4),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Để sau')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Xác nhận hoàn')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Đã trả tiền')),
         ],
       ),
     );
@@ -262,20 +263,31 @@ class _FinanceScreenState extends State<FinanceScreen> {
                 final laborCost = stats.laborCost;
                 final laborNet = math.max(0, laborCost - advances);
                 final pending = stats.pending;
+                final actualBalance = stats.budget - (directSpend + advances);
                 final totalUsed = directSpend + advances + laborNet + pending;
                 final projectedRemaining = stats.budget - totalUsed;
                 return KpiGrid(
                   items: [
+                    // Hàng 1: Chi trực tiếp (gồm chi hộ đã trả) & Chi hộ đợi trả
                     KpiCardData(
                       label: 'Chi trực tiếp',
                       value: '${formatMoney(directSpend)} đ',
-                      subtitle: 'Gồm ${formatMoney(stats.reimbursed)} đ chi hộ trả',
+                      subtitle: 'Gồm ${formatMoney(stats.reimbursed)} đ chi hộ đã trả',
                       icon: Icons.receipt_long_outlined,
                       iconBg: mintBg,
                       iconFg: mintFg,
                     ),
                     KpiCardData(
-                      label: 'Tiền công đã ứng',
+                      label: 'Chi hộ đợi trả',
+                      value: '${formatMoney(pending)} đ',
+                      subtitle: 'Chưa trả tiền cho người chi hộ',
+                      icon: Icons.shopping_bag_outlined,
+                      iconBg: pending > 0 ? amberBg : mintBg,
+                      iconFg: pending > 0 ? amberFg : mintFg,
+                    ),
+                    // Hàng 2: Lương ứng trước & Tổng lương dự kiến cần trả
+                    KpiCardData(
+                      label: 'Lương ứng trước',
                       value: '${formatMoney(advances)} đ',
                       subtitle: 'Khoản thợ đã ứng trước',
                       icon: Icons.arrow_forward_rounded,
@@ -283,33 +295,27 @@ class _FinanceScreenState extends State<FinanceScreen> {
                       iconFg: amberFg,
                     ),
                     KpiCardData(
-                      label: 'Lương công dự kiến',
-                      value: '${formatMoney(laborCost)} đ',
-                      subtitle: '${formatUnits(stats.units)} công đã chấm',
+                      label: 'Tổng lương dự kiến cần trả',
+                      value: '${formatMoney(laborNet)} đ',
+                      subtitle: 'Tổng lương ${formatMoney(laborCost)} đ − ứng',
                       icon: Icons.schedule_rounded,
                       iconBg: blueBg,
                       iconFg: blueFg,
                     ),
+                    // Hàng 3: Ngân sách còn lại thực tế & Tiền dư dự kiến
                     KpiCardData(
-                      label: 'Lương dự kiến cần trả',
-                      value: '${formatMoney(laborNet)} đ',
-                      subtitle: 'Lương dự kiến − đã ứng',
+                      label: 'Ngân sách còn lại thực tế',
+                      value: '${formatMoney(actualBalance)} đ',
+                      subtitle: 'Ngân sách trừ tiền đã xuất',
                       icon: Icons.account_balance_wallet_outlined,
-                      iconBg: blueBg,
-                      iconFg: blueFg,
+                      iconBg: actualBalance < 0 ? redBg : blueBg,
+                      iconFg: actualBalance < 0 ? red : blueFg,
+                      valueColor: actualBalance < 0 ? red : ink,
                     ),
                     KpiCardData(
-                      label: 'Chi hộ chờ trả',
-                      value: '${formatMoney(pending)} đ',
-                      subtitle: 'Chưa hoàn lại cho thợ',
-                      icon: Icons.shopping_bag_outlined,
-                      iconBg: pending > 0 ? amberBg : mintBg,
-                      iconFg: pending > 0 ? amberFg : mintFg,
-                    ),
-                    KpiCardData(
-                      label: 'Dự kiến còn lại',
+                      label: 'Tiền dư dự kiến',
                       value: '${formatMoney(projectedRemaining)} đ',
-                      subtitle: projectedRemaining < 0 ? 'Vượt ngân sách dự kiến' : 'Đã trừ mọi khoản phát sinh',
+                      subtitle: projectedRemaining < 0 ? 'Vượt ngân sách dự kiến' : 'Trừ mọi khoản trực tiếp & dự kiến',
                       icon: Icons.pie_chart_outline_rounded,
                       iconBg: projectedRemaining < 0 ? redBg : mintBg,
                       iconFg: projectedRemaining < 0 ? red : mintFg,
@@ -428,8 +434,9 @@ class _FinanceScreenState extends State<FinanceScreen> {
                           categoryName: categoryMap[entry.categoryId] ?? 'Không phân loại',
                           workerName: workerMap[entry.workerId],
                           readOnly: project.settled,
+                          onEdit: () => _openEntryForm(entry.type, editing: entry),
                           onDelete: () => _deleteEntry(entry),
-                          onReimburse: () => _reimburse(entry),
+                          onMarkPaid: () => _markOutlayPaid(entry),
                           onPreviewReceipt: entry.receiptUrl.isNotEmpty ? () => _previewReceipt(entry.receiptUrl) : null,
                         ))
                     .toList(),
@@ -454,8 +461,9 @@ class _LedgerItem extends StatelessWidget {
     required this.categoryName,
     required this.workerName,
     required this.readOnly,
+    required this.onEdit,
     required this.onDelete,
-    required this.onReimburse,
+    required this.onMarkPaid,
     this.onPreviewReceipt,
   });
 
@@ -463,8 +471,9 @@ class _LedgerItem extends StatelessWidget {
   final String categoryName;
   final String? workerName;
   final bool readOnly;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
-  final VoidCallback onReimburse;
+  final VoidCallback onMarkPaid;
   final VoidCallback? onPreviewReceipt;
 
   @override
@@ -517,12 +526,16 @@ class _LedgerItem extends StatelessWidget {
           ),
           if (isOutlay || onPreviewReceipt != null || !readOnly) ...[
             const SizedBox(height: 8),
-            Row(
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (isOutlay)
-                  paid ? StatusPill(label: 'Đã hoàn ${shortDate(entry.paidAt)}') : StatusPill.amber('Chờ hoàn tiền'),
-                if (onPreviewReceipt != null) ...[
-                  if (isOutlay) const SizedBox(width: 8),
+                  paid
+                      ? StatusPill(label: 'Đã trả tiền · ${shortDate(entry.paidAt)}')
+                      : StatusPill.amber('Chưa trả tiền'),
+                if (onPreviewReceipt != null)
                   InkWell(
                     onTap: onPreviewReceipt,
                     borderRadius: BorderRadius.circular(6),
@@ -539,18 +552,27 @@ class _LedgerItem extends StatelessWidget {
                       ),
                     ),
                   ),
-                ],
-                const Spacer(),
                 if (!readOnly && isOutlay && !paid)
                   TextButton(
-                    onPressed: onReimburse,
+                    onPressed: onMarkPaid,
                     style: TextButton.styleFrom(
                       foregroundColor: green,
                       minimumSize: Size.zero,
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: const Text('Hoàn tiền', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    child: const Text('Đã trả tiền', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                  ),
+                if (!readOnly)
+                  TextButton(
+                    onPressed: onEdit,
+                    style: TextButton.styleFrom(
+                      foregroundColor: ink,
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text('Sửa', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                   ),
                 if (!readOnly)
                   TextButton(
@@ -573,10 +595,18 @@ class _LedgerItem extends StatelessWidget {
 }
 
 class _EntryFormSheet extends StatefulWidget {
-  const _EntryFormSheet({required this.api, required this.project, required this.type, required this.categories, required this.workers});
+  const _EntryFormSheet({
+    required this.api,
+    required this.project,
+    required this.type,
+    this.editing,
+    required this.categories,
+    required this.workers,
+  });
   final ApiService api;
   final Project project;
   final String type;
+  final LedgerEntry? editing;
   final List<ExpenseCategory> categories;
   final List<Worker> workers;
 
@@ -590,18 +620,41 @@ class _EntryFormSheetState extends State<_EntryFormSheet> {
   final _note = TextEditingController();
   final _picker = ImagePicker();
   DateTime _date = DateTime.now();
+  bool _outlayPaid = false;
+  DateTime _paidDate = DateTime.now();
   String? _categoryId;
   String? _workerId;
+  String _existingReceiptUrl = '';
   XFile? _receipt;
   bool _saving = false;
   final Map<String, String> _fieldErrors = {};
   String? _error;
 
-  String get _typeTitle => switch (widget.type) {
-        'ADVANCE' => 'Ghi tạm ứng',
-        'OUTLAY' => 'Ghi khoản chi hộ',
-        _ => 'Ghi chi phí',
-      };
+  String get _typeTitle {
+    final prefix = widget.editing != null ? 'Sửa ' : '';
+    return switch (widget.type) {
+      'ADVANCE' => '${prefix}Thợ ứng tiền',
+      'OUTLAY' => '${prefix}Thợ chi hộ',
+      _ => '${prefix}Chi trực tiếp',
+    };
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.editing;
+    if (e != null) {
+      _title.text = e.title;
+      _amount.text = ThousandsSeparatorInputFormatter.formatDigits('${e.amount}');
+      _note.text = e.note;
+      _date = DateTime.tryParse(e.entryDate) ?? DateTime.now();
+      _categoryId = (e.categoryId != null && widget.categories.any((c) => c.id == e.categoryId)) ? e.categoryId : null;
+      _workerId = (e.workerId != null && widget.workers.any((w) => w.id == e.workerId)) ? e.workerId : null;
+      _outlayPaid = e.paidAt.isNotEmpty;
+      _paidDate = DateTime.tryParse(e.paidAt) ?? _date;
+      _existingReceiptUrl = e.receiptUrl;
+    }
+  }
 
   @override
   void dispose() {
@@ -620,6 +673,17 @@ class _EntryFormSheetState extends State<_EntryFormSheet> {
       helpText: 'Chọn ngày giao dịch',
     );
     if (date != null) setState(() => _date = date);
+  }
+
+  Future<void> _choosePaidDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _paidDate.isBefore(_date) ? _date : _paidDate,
+      firstDate: _date,
+      lastDate: DateTime(_date.year + 2),
+      helpText: 'Chọn ngày trả tiền',
+    );
+    if (date != null) setState(() => _paidDate = date);
   }
 
   Future<void> _pickReceipt() async {
@@ -649,7 +713,7 @@ class _EntryFormSheetState extends State<_EntryFormSheet> {
       builder: (context) => AlertDialog(
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Xác nhận lưu giao dịch', style: TextStyle(color: ink, fontWeight: FontWeight.w800)),
+        title: Text(widget.editing != null ? 'Xác nhận cập nhật?' : 'Xác nhận lưu giao dịch', style: const TextStyle(color: ink, fontWeight: FontWeight.w800)),
         content: Text(
           '${_title.text.trim().isEmpty ? _typeTitle : _title.text.trim()}\n${formatMoney(amount)} đ · ${formatDate(dayKey(_date))}',
           style: const TextStyle(color: muted, fontSize: 14, height: 1.4),
@@ -666,9 +730,10 @@ class _EntryFormSheetState extends State<_EntryFormSheet> {
       _error = null;
     });
     try {
-      var receiptUrl = '';
+      var receiptUrl = _existingReceiptUrl;
       if (_receipt != null) receiptUrl = await widget.api.uploadReceipt(_receipt!.path);
-      await widget.api.createEntry({
+      final paidAtStr = (widget.type == 'OUTLAY' && _outlayPaid) ? dayKey(_paidDate.isBefore(_date) ? _date : _paidDate) : '';
+      final payload = <String, dynamic>{
         'projectId': widget.project.id,
         'type': widget.type,
         'title': _title.text.trim(),
@@ -676,10 +741,15 @@ class _EntryFormSheetState extends State<_EntryFormSheet> {
         'entryDate': dayKey(_date),
         'categoryId': widget.type == 'ADVANCE' ? null : _categoryId,
         'workerId': widget.type == 'EXPENSE' ? null : _workerId,
-        'paidAt': '',
+        'paidAt': paidAtStr,
         'receiptUrl': receiptUrl,
         'note': _note.text.trim(),
-      });
+      };
+      if (widget.editing != null) {
+        await widget.api.updateEntry(widget.editing!.id, payload);
+      } else {
+        await widget.api.createEntry(payload);
+      }
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (error) {
       setState(() {
@@ -771,10 +841,53 @@ class _EntryFormSheetState extends State<_EntryFormSheet> {
                   onTap: _chooseDate,
                   borderRadius: BorderRadius.circular(9),
                   child: InputDecorator(
-                    decoration: const InputDecoration(labelText: 'Ngày giao dịch', prefixIcon: Icon(Icons.calendar_today_outlined, size: 18)),
+                    decoration: const InputDecoration(labelText: 'Ngày giao dịch *', prefixIcon: Icon(Icons.calendar_today_outlined, size: 18)),
                     child: Text(formatDate(dayKey(_date)), style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 14)),
                   ),
                 ),
+                if (widget.type == 'OUTLAY') ...[
+                  const SizedBox(height: 10),
+                  const Text('Trạng thái thanh toán', style: TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => setState(() => _outlayPaid = false),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: !_outlayPaid ? const Color(0xFFFFF3DC) : Colors.white,
+                            foregroundColor: !_outlayPaid ? const Color(0xFF7A4F0C) : muted,
+                            side: BorderSide(color: !_outlayPaid ? const Color(0xFFD4942A) : line, width: 1.5),
+                          ),
+                          child: const Text('Chưa trả tiền', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => setState(() => _outlayPaid = true),
+                          style: OutlinedButton.styleFrom(
+                            backgroundColor: _outlayPaid ? green : Colors.white,
+                            foregroundColor: _outlayPaid ? Colors.white : muted,
+                            side: BorderSide(color: _outlayPaid ? green : line, width: 1.5),
+                          ),
+                          child: const Text('Đã trả tiền', maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_outlayPaid) ...[
+                    const SizedBox(height: 10),
+                    InkWell(
+                      onTap: _choosePaidDate,
+                      borderRadius: BorderRadius.circular(9),
+                      child: InputDecorator(
+                        decoration: const InputDecoration(labelText: 'Ngày trả tiền', prefixIcon: Icon(Icons.event_available_outlined, size: 18)),
+                        child: Text(formatDate(dayKey(_paidDate)), style: const TextStyle(color: ink, fontWeight: FontWeight.w700, fontSize: 14)),
+                      ),
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 10),
                 TextField(
                   controller: _note,

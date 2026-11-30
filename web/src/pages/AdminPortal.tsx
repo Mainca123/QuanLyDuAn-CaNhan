@@ -12,6 +12,8 @@ import {
   Edit3,
   Users,
   Calendar,
+  KeyRound,
+  Copy,
 } from 'lucide-react';
 import { api, uploadFile } from '../lib/api';
 import { AuthUser, ContractorSummary, ExpenseCategory, Worker } from '../types';
@@ -72,9 +74,17 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
 
   // Modal state
   const [modalMode, setModalMode] = useState<
-    null | 'new-contractor' | 'edit-contractor' | 'new-category' | 'new-project' | 'new-worker' | 'new-admin'
+    | null
+    | 'new-contractor'
+    | 'edit-contractor'
+    | 'reset-contractor'
+    | 'new-category'
+    | 'new-project'
+    | 'new-worker'
+    | 'new-admin'
   >(null);
   const [editingContractor, setEditingContractor] = useState<ContractorSummary | null>(null);
+  const [reissuedInfo, setReissuedInfo] = useState<{ name: string; username: string; password: string } | null>(null);
   const [formName, setFormName] = useState('');
   const [formUsername, setFormUsername] = useState('');
   const [formPassword, setFormPassword] = useState('1234');
@@ -153,6 +163,27 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
     setModalMode('edit-contractor');
   }
 
+  function generateRandomPassword(): string {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+    let out = '';
+    for (let i = 0; i < 8; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    return out;
+  }
+
+  function openResetContractor(c: { id: string; username: string; name: string; phone: string; active: boolean }) {
+    setEditingContractor({
+      ...c,
+      projectCount: 0,
+      workerCount: 0,
+      categoryCount: 0,
+    });
+    setFormName(c.name);
+    setFormUsername(c.username);
+    setFormPassword(generateRandomPassword());
+    setFormError('');
+    setModalMode('reset-contractor');
+  }
+
   function askSave(title: string, message: string, fn: () => Promise<void>, danger = false, label = 'Đồng ý lưu') {
     setConfirmCfg({
       open: true,
@@ -216,6 +247,34 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
         if (tab === 'contractors') await loadContractors();
         if (tab === 'detail' && selectedId) await loadDetail(selectedId);
       });
+    } else if (modalMode === 'reset-contractor' && editingContractor) {
+      if (!formUsername.trim() || formPassword.length < 4) {
+        setFormError('Nhập tên đăng nhập và mật khẩu mới (tối thiểu 4 ký tự).');
+        return;
+      }
+      const nextUser = formUsername.trim();
+      const nextPass = formPassword;
+      const targetName = editingContractor.name;
+      askSave(
+        'Xác nhận cấp lại tài khoản?',
+        `Cấp lại mật khẩu mới (và mở khóa nếu đang bị khóa) cho chủ thầu ${targetName}?`,
+        async () => {
+          await api(`/admin/contractors/${editingContractor.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              username: nextUser,
+              password: nextPass,
+              active: true,
+            }),
+          });
+          setModalMode(null);
+          setReissuedInfo({ name: targetName, username: nextUser, password: nextPass });
+          notify(`Đã cấp lại tài khoản cho ${targetName}.`);
+          if (tab === 'overview') await loadOverview();
+          if (tab === 'contractors') await loadContractors();
+          if (tab === 'detail' && selectedId) await loadDetail(selectedId);
+        }
+      );
     } else if (modalMode === 'new-category' && selectedId) {
       if (!formName.trim()) {
         setFormError('Nhập tên danh mục.');
@@ -325,6 +384,9 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
           </button>
           <button type="button" className="btn compact" onClick={() => openEditContractor(c)}>
             <Edit3 size={14} /> Sửa
+          </button>
+          <button type="button" className="btn compact" onClick={() => openResetContractor(c)}>
+            <KeyRound size={14} /> Cấp lại TK
           </button>
           <button
             type="button"
@@ -562,6 +624,13 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                     <span className="admin-stat-pill">{detail.categories.length} danh mục chi riêng</span>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  className="btn compact"
+                  onClick={() => openResetContractor(detail.contractor)}
+                >
+                  <KeyRound size={15} /> Cấp lại tài khoản
+                </button>
               </section>
               <section className="panel">
                 <div className="panel-head">
@@ -848,28 +917,62 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                     ? 'Cấp tài khoản chủ thầu mới'
                     : modalMode === 'edit-contractor'
                       ? 'Sửa tài khoản chủ thầu'
-                      : modalMode === 'new-category'
-                        ? 'Thêm danh mục chi'
-                        : modalMode === 'new-project'
-                          ? 'Tạo dự án hộ chủ thầu'
-                          : modalMode === 'new-worker'
-                            ? 'Tạo nhân công hộ chủ thầu'
-                            : 'Thêm Quản trị viên'}
+                      : modalMode === 'reset-contractor'
+                        ? `Cấp lại tài khoản · ${editingContractor?.name ?? ''}`
+                        : modalMode === 'new-category'
+                          ? 'Thêm danh mục chi'
+                          : modalMode === 'new-project'
+                            ? 'Tạo dự án hộ chủ thầu'
+                            : modalMode === 'new-worker'
+                              ? 'Tạo nhân công hộ chủ thầu'
+                              : 'Thêm Quản trị viên'}
                 </h2>
               </div>
               <div className="dialog-body">
-                <div className="field">
-                  <label>
-                    {modalMode === 'new-category'
-                      ? 'Tên danh mục chi'
-                      : modalMode === 'new-project'
-                        ? 'Tên dự án / công trình *'
-                        : modalMode === 'new-worker'
-                          ? 'Họ và tên nhân công *'
-                          : 'Họ và tên / Đơn vị'}
-                  </label>
-                  <input value={formName} onChange={(e) => setFormName(e.target.value)} required />
-                </div>
+                {modalMode !== 'reset-contractor' && (
+                  <div className="field">
+                    <label>
+                      {modalMode === 'new-category'
+                        ? 'Tên danh mục chi'
+                        : modalMode === 'new-project'
+                          ? 'Tên dự án / công trình *'
+                          : modalMode === 'new-worker'
+                            ? 'Họ và tên nhân công *'
+                            : 'Họ và tên / Đơn vị'}
+                    </label>
+                    <input value={formName} onChange={(e) => setFormName(e.target.value)} required />
+                  </div>
+                )}
+
+                {modalMode === 'reset-contractor' && (
+                  <>
+                    <div className="field">
+                      <label>Tên đăng nhập *</label>
+                      <input value={formUsername} onChange={(e) => setFormUsername(e.target.value)} required />
+                    </div>
+                    <div className="field">
+                      <label>Mật khẩu mới *</label>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <input
+                          value={formPassword}
+                          onChange={(e) => setFormPassword(e.target.value)}
+                          required
+                          style={{ flex: 1 }}
+                        />
+                        <button
+                          type="button"
+                          className="btn compact"
+                          onClick={() => setFormPassword(generateRandomPassword())}
+                        >
+                          Tạo ngẫu nhiên
+                        </button>
+                      </div>
+                      <small className="form-note">
+                        Tài khoản sẽ tự động được mở khóa (nếu đang bị khóa) sau khi cấp lại.
+                      </small>
+                    </div>
+                  </>
+                )}
 
                 {modalMode === 'new-project' && (
                   <>
@@ -1054,6 +1157,54 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {reissuedInfo && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <div className="dialog-head">
+              <h2>Thông tin tài khoản vừa cấp lại</h2>
+            </div>
+            <div className="dialog-body">
+              <p className="form-note">
+                Gửi thông tin bên dưới cho chủ thầu <strong>{reissuedInfo.name}</strong> để đăng nhập lại:
+              </p>
+              <div
+                style={{
+                  background: '#f4f8f4',
+                  border: '1px solid var(--line)',
+                  borderRadius: 10,
+                  padding: 12,
+                  display: 'grid',
+                  gap: 6,
+                  fontSize: 14,
+                }}
+              >
+                <div>
+                  Tên đăng nhập: <strong>{reissuedInfo.username}</strong>
+                </div>
+                <div>
+                  Mật khẩu mới: <strong>{reissuedInfo.password}</strong>
+                </div>
+              </div>
+            </div>
+            <div className="dialog-foot">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  const text = `Tài khoản Công Trình (${reissuedInfo.name})\nTên đăng nhập: ${reissuedInfo.username}\nMật khẩu mới: ${reissuedInfo.password}`;
+                  navigator.clipboard?.writeText(text).then(() => notify('Đã sao chép thông tin tài khoản.'));
+                }}
+              >
+                <Copy size={14} /> Sao chép
+              </button>
+              <button type="button" className="btn primary" onClick={() => setReissuedInfo(null)}>
+                Đóng
+              </button>
+            </div>
           </div>
         </div>
       )}

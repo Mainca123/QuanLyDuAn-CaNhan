@@ -187,6 +187,20 @@ class ApiService {
         if (projectId != null) 'projectId': projectId,
       }));
 
+  Future<Worker> updateWorker(
+    String workerId, {
+    required String name,
+    required String role,
+    required String phone,
+    required String avatarUrl,
+  }) async =>
+      Worker.fromJson(await _request('PATCH', '/workers/${Uri.encodeComponent(workerId)}', body: {
+        'name': name,
+        'role': role,
+        'phone': phone,
+        'avatarUrl': avatarUrl,
+      }));
+
   Future<JsonMap> saveSettlement(String projectId, List<Map<String, dynamic>> rates,
           {required bool markSettled}) async =>
       asJsonMap(await _request('POST', '/projects/${Uri.encodeComponent(projectId)}/settlement', body: {

@@ -120,6 +120,8 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
   const [fSelectedWorkers, setFSelectedWorkers] = useState<Set<string>>(new Set());
   const [fRole, setFRole] = useState('');
   const [fPhone, setFPhone] = useState('');
+  const [fAvatarUrl, setFAvatarUrl] = useState('');
+  const [fUploadingAvatar, setFUploadingAvatar] = useState(false);
   const [fAmount, setFAmount] = useState('');
   const [fCategoryId, setFCategoryId] = useState('');
   const [fWorkerId, setFWorkerId] = useState('');
@@ -228,6 +230,8 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
     setFName(editing?.name ?? '');
     setFRole(editing?.role ?? '');
     setFPhone(editing?.phone ?? '');
+    setFAvatarUrl(editing?.avatarUrl ?? '');
+    setFFieldErrors({});
     setFError('');
     setModal({ type: 'new-worker', editing });
   }
@@ -1403,16 +1407,21 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
         <div className="modal-backdrop">
           <div className="modal-card">
             <form
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!fName.trim()) {
-                  setFError('Nhập họ và tên nhân công.');
+                const errs: Record<string, string> = {};
+                if (!fName.trim()) errs.name = 'Không được bỏ trống';
+                if (!fRole.trim()) errs.role = 'Không được bỏ trống';
+                if (!fPhone.trim()) errs.phone = 'Không được bỏ trống';
+                else if (!isValidVNPhone(fPhone.trim()))
+                  errs.phone = 'Số điện thoại không hợp lệ (10 số 03/05/07/08/09)';
+                if (Object.keys(errs).length > 0) {
+                  setFFieldErrors(errs);
+                  setFError('');
                   return;
                 }
-                if (fPhone.trim() && !isValidVNPhone(fPhone.trim())) {
-                  setFError('Số điện thoại không hợp lệ (gồm 10 số bắt đầu bằng 03, 05, 07, 08, 09).');
-                  return;
-                }
+                setFFieldErrors({});
                 askConfirm(
                   modal.editing ? 'Xác nhận sửa nhân công?' : 'Xác nhận thêm nhân công?',
                   `Lưu thông tin cho ${fName.trim()}?`,
@@ -1420,7 +1429,12 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                     if (modal.editing) {
                       await api(`/workers/${modal.editing.id}`, {
                         method: 'PATCH',
-                        body: JSON.stringify({ name: fName.trim(), role: fRole.trim(), phone: fPhone.trim() }),
+                        body: JSON.stringify({
+                          name: fName.trim(),
+                          role: fRole.trim(),
+                          phone: fPhone.trim(),
+                          avatarUrl: fAvatarUrl,
+                        }),
                       });
                       notify('Đã cập nhật nhân công.');
                     } else {
@@ -1430,6 +1444,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                           name: fName.trim(),
                           role: fRole.trim(),
                           phone: fPhone.trim(),
+                          avatarUrl: fAvatarUrl,
                           projectId: activeProject && !activeProject.settled ? activeProject.id : undefined,
                         }),
                       });
@@ -1446,16 +1461,91 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
               </div>
               <div className="dialog-body">
                 <div className="field">
-                  <label>Họ và tên</label>
-                  <input value={fName} onChange={(e) => setFName(e.target.value)} required />
+                  <label>Ảnh đại diện</label>
+                  <div className="avatar-upload-row">
+                    <span className="avatar-upload-preview">
+                      {fAvatarUrl ? (
+                        <img src={fAvatarUrl} alt="Ảnh nhân công" />
+                      ) : (
+                        workerInitials(fName || 'NV')
+                      )}
+                    </span>
+                    <div className="avatar-upload-actions">
+                      <label className="btn compact" style={{ cursor: fUploadingAvatar ? 'wait' : 'pointer' }}>
+                        <Camera size={15} />
+                        <span>{fUploadingAvatar ? 'Đang tải...' : fAvatarUrl ? 'Đổi ảnh' : 'Chọn ảnh'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          disabled={fUploadingAvatar}
+                          style={{ display: 'none' }}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            setFUploadingAvatar(true);
+                            setFError('');
+                            try {
+                              const url = await uploadFile(file);
+                              setFAvatarUrl(url);
+                            } catch (err) {
+                              setFError(err instanceof Error ? err.message : 'Tải ảnh thất bại.');
+                            } finally {
+                              setFUploadingAvatar(false);
+                              e.target.value = '';
+                            }
+                          }}
+                        />
+                      </label>
+                      {fAvatarUrl && (
+                        <button
+                          type="button"
+                          className="btn text-btn compact danger-text"
+                          onClick={() => setFAvatarUrl('')}
+                        >
+                          Bỏ ảnh
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
                 <div className="field">
-                  <label>Công việc</label>
-                  <input value={fRole} onChange={(e) => setFRole(e.target.value)} placeholder="Ví dụ Thợ xây" />
+                  <label>Họ và tên *</label>
+                  <input
+                    className={fFieldErrors.name ? 'input-invalid' : ''}
+                    value={fName}
+                    onChange={(e) => {
+                      setFName(e.target.value);
+                      setFFieldErrors((p) => ({ ...p, name: '' }));
+                    }}
+                  />
+                  {fFieldErrors.name && <span className="field-error">{fFieldErrors.name}</span>}
                 </div>
                 <div className="field">
-                  <label>Số điện thoại</label>
-                  <input type="tel" value={fPhone} onChange={(e) => setFPhone(e.target.value)} />
+                  <label>Chức vụ / Công việc *</label>
+                  <input
+                    className={fFieldErrors.role ? 'input-invalid' : ''}
+                    value={fRole}
+                    onChange={(e) => {
+                      setFRole(e.target.value);
+                      setFFieldErrors((p) => ({ ...p, role: '' }));
+                    }}
+                    placeholder="Ví dụ: Thợ xây, Phụ hồ..."
+                  />
+                  {fFieldErrors.role && <span className="field-error">{fFieldErrors.role}</span>}
+                </div>
+                <div className="field">
+                  <label>Số điện thoại *</label>
+                  <input
+                    type="tel"
+                    className={fFieldErrors.phone ? 'input-invalid' : ''}
+                    value={fPhone}
+                    onChange={(e) => {
+                      setFPhone(e.target.value);
+                      setFFieldErrors((p) => ({ ...p, phone: '' }));
+                    }}
+                    placeholder="09xx..."
+                  />
+                  {fFieldErrors.phone && <span className="field-error">{fFieldErrors.phone}</span>}
                 </div>
                 {fError && <p className="form-error">{fError}</p>}
               </div>

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'app_state.dart';
@@ -40,6 +41,13 @@ class _ContractorAppState extends State<ContractorApp> {
         builder: (context, _) => MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'Công Trình · Quản lý dự án',
+          locale: const Locale('vi', 'VN'),
+          supportedLocales: const [Locale('vi', 'VN')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
           theme: ThemeData(
             useMaterial3: true,
             colorScheme: ColorScheme.fromSeed(

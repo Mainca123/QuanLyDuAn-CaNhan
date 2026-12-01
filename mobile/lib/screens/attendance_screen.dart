@@ -101,7 +101,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     if (project == null) return;
     DateTime date = presetDate ?? DateTime.now();
     if (chooseDate) {
-      final selected = await showDatePicker(
+      final selected = await pickVietnameseDate(
         context: context,
         initialDate: _selectedDate ?? date,
         firstDate: DateTime(date.year - 5),

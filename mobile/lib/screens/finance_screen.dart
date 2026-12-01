@@ -666,7 +666,7 @@ class _EntryFormSheetState extends State<FinanceEntrySheet> {
   }
 
   Future<void> _chooseDate() async {
-    final date = await showDatePicker(
+    final date = await pickVietnameseDate(
       context: context,
       initialDate: _date,
       firstDate: DateTime(_date.year - 5),
@@ -677,7 +677,7 @@ class _EntryFormSheetState extends State<FinanceEntrySheet> {
   }
 
   Future<void> _choosePaidDate() async {
-    final date = await showDatePicker(
+    final date = await pickVietnameseDate(
       context: context,
       initialDate: _paidDate.isBefore(_date) ? _date : _paidDate,
       firstDate: _date,

@@ -159,11 +159,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       Expanded(
                         child: InkWell(
                           onTap: () async {
-                            final picked = await showDatePicker(
+                            final picked = await pickVietnameseDate(
                               context: ctx,
                               initialDate: startDate,
                               firstDate: DateTime(now.year - 3),
                               lastDate: DateTime(now.year + 5),
+                              helpText: 'Chọn ngày bắt đầu',
                             );
                             if (picked != null) setSheetState(() => startDate = picked);
                           },
@@ -178,11 +179,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       Expanded(
                         child: InkWell(
                           onTap: () async {
-                            final picked = await showDatePicker(
+                            final picked = await pickVietnameseDate(
                               context: ctx,
                               initialDate: endDate ?? startDate,
                               firstDate: DateTime(now.year - 3),
                               lastDate: DateTime(now.year + 5),
+                              helpText: 'Chọn ngày kết thúc',
                             );
                             if (picked != null) {
                               setSheetState(() {

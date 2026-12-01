@@ -38,6 +38,29 @@ String shortDate(String value) {
   return parsed == null ? '—' : DateFormat('dd/MM').format(parsed);
 }
 
+Future<DateTime?> pickVietnameseDate({
+  required BuildContext context,
+  required DateTime initialDate,
+  required DateTime firstDate,
+  required DateTime lastDate,
+  String helpText = 'Chọn ngày',
+}) {
+  return showDatePicker(
+    context: context,
+    initialDate: initialDate,
+    firstDate: firstDate,
+    lastDate: lastDate,
+    locale: const Locale('vi', 'VN'),
+    helpText: helpText,
+    cancelText: 'Hủy',
+    confirmText: 'Chọn',
+    fieldLabelText: 'Nhập ngày',
+    fieldHintText: 'dd/mm/yyyy',
+    errorFormatText: 'Ngày không đúng định dạng (dd/mm/yyyy)',
+    errorInvalidText: 'Ngày nằm ngoài khoảng cho phép',
+  );
+}
+
 /// Strips Vietnamese diacritics for fuzzy search ("chinh" -> matches "Chính").
 String normalizeVN(String input) {
   const from = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ'

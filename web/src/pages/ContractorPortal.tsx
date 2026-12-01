@@ -56,6 +56,7 @@ import {
 } from '../lib/format';
 import { ProjectBanner } from '../components/ProjectBanner';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DatePicker } from '../components/DatePicker';
 
 interface ContractorPortalProps {
   user: AuthUser;
@@ -1620,11 +1621,11 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                 <div className="form-grid">
                   <div className="field">
                     <label>Ngày bắt đầu</label>
-                    <input type="date" value={fStart} onChange={(e) => setFStart(e.target.value)} required />
+                    <DatePicker value={fStart} onChange={setFStart} required />
                   </div>
                   <div className="field">
                     <label>Dự kiến kết thúc</label>
-                    <input type="date" value={fEnd} onChange={(e) => setFEnd(e.target.value)} required />
+                    <DatePicker value={fEnd} onChange={setFEnd} required />
                   </div>
                 </div>
                 <div className="field">
@@ -2094,12 +2095,11 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                 </div>
                 <div className="field">
                   <label>Ngày ghi nhận *</label>
-                  <input
-                    type="date"
+                  <DatePicker
                     className={fFieldErrors.date ? 'input-invalid' : ''}
                     value={fDate}
-                    onChange={(e) => {
-                      setFDate(e.target.value);
+                    onChange={(val) => {
+                      setFDate(val);
                       setFFieldErrors((p) => ({ ...p, date: '' }));
                     }}
                   />
@@ -2108,21 +2108,26 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                 {modal.entryType !== 'ADVANCE' && (
                   <div className="field">
                     <label>Ảnh hóa đơn (tuỳ chọn)</label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        try {
-                          const url = await uploadFile(file);
-                          setFReceiptUrl(url);
-                          notify('Đã tải ảnh hóa đơn.');
-                        } catch (err) {
-                          setFError(err instanceof Error ? err.message : 'Lỗi tải ảnh.');
-                        }
-                      }}
-                    />
+                    <label className="btn" style={{ justifyContent: 'flex-start', cursor: 'pointer' }}>
+                      <Camera size={16} />
+                      <span>{fReceiptUrl ? 'Đã chọn ảnh hóa đơn · Đổi ảnh' : 'Chọn ảnh hóa đơn'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const url = await uploadFile(file);
+                            setFReceiptUrl(url);
+                            notify('Đã tải ảnh hóa đơn.');
+                          } catch (err) {
+                            setFError(err instanceof Error ? err.message : 'Lỗi tải ảnh.');
+                          }
+                        }}
+                      />
+                    </label>
                   </div>
                 )}
                 {modal.entryType === 'OUTLAY' && (
@@ -2151,10 +2156,9 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                     {fPaidState === 'paid' && (
                       <div className="field">
                         <label>Ngày trả tiền</label>
-                        <input
-                          type="date"
+                        <DatePicker
                           value={fPaidDate}
-                          onChange={(e) => setFPaidDate(e.target.value)}
+                          onChange={setFPaidDate}
                         />
                       </div>
                     )}
@@ -2219,7 +2223,7 @@ export const ContractorPortal: React.FC<ContractorPortalProps> = ({ user, onLogo
                 <div className="quick-att-toolbar">
                   <div className="field">
                     <label>Ngày chấm công</label>
-                    <input type="date" value={fDate} onChange={(e) => setFDate(e.target.value)} required />
+                    <DatePicker value={fDate} onChange={setFDate} required />
                   </div>
                   <div className="panel-actions">
                     <button

@@ -27,6 +27,7 @@ import {
   workerInitials,
 } from '../lib/format';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { DatePicker } from '../components/DatePicker';
 
 interface AdminProjectItem {
   id: string;
@@ -487,7 +488,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
             </strong>
           </div>
           <div className="topbar-right">
-            <span className="role-badge admin">Admin</span>
+            <span className="role-badge admin">Quản trị</span>
             <div className="today">
               <Calendar size={14} /> {dateText(todayVN())}
             </div>
@@ -853,7 +854,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                     <div className="daily-item-body">
                       <div className="daily-line-top">
                         <span className="daily-name">{a.name}</span>
-                        <span className="role-badge admin">Admin</span>
+                        <span className="role-badge admin">Quản trị</span>
                       </div>
                       <div className="daily-line-bottom">
                         <span className="daily-role">
@@ -999,18 +1000,16 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({ user, onLogout, notify
                     <div className="form-grid">
                       <div className="field">
                         <label>Ngày bắt đầu</label>
-                        <input
-                          type="date"
+                        <DatePicker
                           value={formStartDate}
-                          onChange={(e) => setFormStartDate(e.target.value)}
+                          onChange={setFormStartDate}
                         />
                       </div>
                       <div className="field">
                         <label>Ngày kết thúc (dự kiến)</label>
-                        <input
-                          type="date"
+                        <DatePicker
                           value={formEndDate}
-                          onChange={(e) => setFormEndDate(e.target.value)}
+                          onChange={setFormEndDate}
                         />
                       </div>
                     </div>

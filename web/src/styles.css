@@ -1226,3 +1226,131 @@ body.is-admin .mobile-nav button[aria-current] { color: #163759; background: #e6
 .modal-card { width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 17px; box-shadow: 0 16px 70px #0b241b52; }
 .modal-card.wide { width: min(720px, 100%); }
 
+
+/* Vietnamese DatePicker */
+.vn-date-wrap { position: relative; width: 100%; }
+.vn-date-hidden { position: absolute; inset: 0; opacity: 0; pointer-events: none; width: 100%; height: 100%; }
+.vn-date-trigger {
+  width: 100%;
+  min-height: 43px;
+  padding: 9px 11px;
+  border: 1px solid #d7e2d9;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.vn-date-trigger:hover:not(:disabled) { border-color: #9cb9a5; }
+.vn-date-trigger.is-empty { color: #83938b; font-weight: 400; }
+.vn-date-icon { color: var(--green); flex: none; }
+
+.vn-date-popover {
+  position: fixed;
+  z-index: 9999;
+  background: #fff;
+  border: 1px solid #d3e1d6;
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(17, 42, 34, 0.22);
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.vn-date-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.vn-date-nav {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #dde7df;
+  border-radius: 8px;
+  background: #f7faf7;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.vn-date-nav:hover { background: #e9f3eb; border-color: #9dc2a8; color: var(--green); }
+.vn-date-selects {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.vn-date-selects select {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 13.5px;
+  font-weight: 680;
+  border-radius: 8px;
+  background: #f8fbf8;
+  border: 1px solid #dde7df;
+}
+.vn-date-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  padding-bottom: 2px;
+}
+.vn-date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.vn-date-cell {
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  place-items: center;
+}
+.vn-date-cell:hover:not(:disabled) { background: #eaf4ec; color: var(--green); }
+.vn-date-cell.outside { color: #9aab9f; font-weight: 450; }
+.vn-date-cell.today { border-color: #82b595; background: #f2f9f4; color: var(--green); font-weight: 750; }
+.vn-date-cell.selected { background: var(--green); border-color: var(--green); color: #fff; font-weight: 750; }
+.vn-date-cell.selected:hover { background: #174f39; color: #fff; }
+.vn-date-cell:disabled { opacity: .35; cursor: not-allowed; }
+
+.vn-date-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #ebf1ec;
+}
+.vn-date-foot-right { display: flex; align-items: center; gap: 6px; }
+.vn-date-action {
+  border: 1px solid #dbe5de;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.vn-date-action:hover:not(:disabled) { background: #eef5ef; }
+.vn-date-action.primary {
+  border-color: #c8e0cf;
+  background: #edf6ef;
+  color: var(--green);
+}
+.vn-date-action.primary:hover:not(:disabled) { background: #dff0e4; }
